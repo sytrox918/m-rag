@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = "postgres"
 
     ANSWER_PROVIDER: str = "groq"
-    ANSWER_MODEL: str = "llama-3.1-70b-versatile"
+    ANSWER_MODEL: str = "llama-3.3-70b-versatile"
     ANSWER_API_KEY: Optional[str] = None
     GROQ_API_KEY: Optional[str] = None
     GEMINI_API_KEY: Optional[str] = None

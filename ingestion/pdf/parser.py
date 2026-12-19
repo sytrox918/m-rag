@@ -19,7 +19,6 @@ class PDFParser:
         doc_name = Path(file_path).name
         
         # 1. Render pages
-        vector_store.save_document(doc_id, doc_name, 'pdf')
         doc_fitz = pymupdf.open(file_path)
         page_assets = {}
         for i in range(len(doc_fitz)):

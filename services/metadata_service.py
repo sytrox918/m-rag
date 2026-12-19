@@ -17,11 +17,15 @@ class BatchMetadata(BaseModel):
 
 class MetadataService:
     def __init__(self):
+        # Metadata extraction always uses Groq for its fast, structured output support.
+        # Priority: GROQ_API_KEY > ANSWER_API_KEY (when ANSWER_PROVIDER=groq)
         self.api_key = settings.GROQ_API_KEY or settings.ANSWER_API_KEY
+        # Use a capable Groq model; llama-3.3-70b-versatile handles structured output well.
+        groq_model = settings.ANSWER_MODEL if settings.ANSWER_PROVIDER.lower() == "groq" else "llama-3.3-70b-versatile"
         if self.api_key:
             self.llm = ChatGroq(
                 temperature=0, 
-                model_name=settings.ANSWER_MODEL, 
+                model_name=groq_model, 
                 api_key=self.api_key
             ).with_structured_output(BatchMetadata)
         else:

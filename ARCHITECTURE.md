@@ -4,30 +4,58 @@ This document maps out the high-performance, GPU-accelerated Multimodal RAG arch
 
 ## 📥 1. Ingestion & Indexing Pipeline
 
-```mermaid
 flowchart TD
-    classDef ui fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff
+    classDef frontend fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff
+    classDef backend fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff
+    classDef worker fill:#8b5cf6,stroke:#6d28d9,stroke-width:2px,color:#fff
     classDef ai fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff
     classDef db fill:#64748b,stroke:#334155,stroke-width:2px,color:#fff
 
-    UI[Streamlit Dashboard]:::ui -->|Upload Media| Parsers
-    
-    subgraph Multi-Modal Parsers
-        Parsers[Docling / PyMuPDF / PPTX / Whisper + SceneDetect]
+    User([User]) -->|Uploads File| UI
+
+    subgraph Frontend
+        UI[Streamlit UI]:::frontend
     end
 
-    Parsers -->|Extract Text & Images| VLM[Gemini 3.7 Flash API]:::ai
-    VLM -->|Generate Visual Descriptions| Meta[Metadata Extraction<br>Llama-3.1 via Groq]:::ai
-    
-    Meta -->|Extract Topics & Prerequisites| Embed[Embedding Service<br>CUDA BGE-M3]:::ai
-    
-    Embed -->|Dense Vectors & Text| DB[(PostgreSQL + pgvector)]:::db
-    Parsers -.->|Save Raw Images| FS[(Local File System<br>/assets/)]:::db
-```
+    subgraph Backend Services
+        API["FastAPI Router\n(Port 8000)"]:::backend
+        UI -->|HTTP POST /api/ingest| API
+        API -.->|Immediate 200 OK| UI
+        
+        API -->|Queue| Semaphore{GPU\nSemaphore}
+        Semaphore --> Worker[Background Tasks Worker]:::worker
+    end
+
+    subgraph Multimodal Parsers
+        Worker -->|PDF/PPTX| Docling["Docling & PyMuPDF\n(Text & Layout)"]:::ai
+        Worker -->|Video URL| Whisper["faster-whisper & scenedetect\n(Audio & Frames)"]:::ai
+    end
+
+    subgraph AI Processing Pipeline
+        Docling --> VLM["Groq Vision API\n(llama-3.2-11b-vision)"]:::ai
+        Whisper --> VLM
+        
+        VLM -->|Generates Semantic\nVisual Descriptions| Embedder["HuggingFace Embeddings\n(BGE-M3 in Batch)"]:::ai
+    end
+
+    subgraph Storage & Indexing
+        Embedder --> DB[(PostgreSQL Database)]:::db
+        DB -.->|Dense Search| pg[pgvector HNSW Index]:::db
+        DB -.->|Sparse Search| ts[tsvector GIN Index]:::db
+        
+        Docling -.->|Saves Extracted\nImages| FS[(Local File System\n/assets/)]:::db
+        Whisper -.->|Saves Extracted\nFrames| FS
+    end
+
+    subgraph Retrieval Pipeline
+        UI -->|Query| Retriever[Hybrid Search Retriever]:::backend
+        Retriever --> DB
+        Retriever -->|Context + Provenance| ChatLLM["Groq Chat API\n(llama-3.1-70b-versatile)"]:::ai
+        ChatLLM -->|Grounded Answer| UI
+    end
 
 ## 🔍 2. Advanced Retrieval & Generation (Tutor Chat)
 
-```mermaid
 flowchart TD
     classDef ui fill:#3b82f6,stroke:#1d4ed8,stroke-width:2px,color:#fff
     classDef ai fill:#f59e0b,stroke:#b45309,stroke-width:2px,color:#fff
@@ -58,11 +86,9 @@ flowchart TD
     Reranker -->|Top 10| Gen[Answer Generation<br>Llama-3.1-70B]:::ai
     
     Gen -->|Grounded JSON| UI[Streamlit Frontend<br>Displays Text + Rendered Images]:::ui
-```
 
 ## 🕸️ 3. True Knowledge Graph Construction
 
-```mermaid
 flowchart LR
     classDef db fill:#64748b,stroke:#334155,stroke-width:2px,color:#fff
     classDef logic fill:#10b981,stroke:#047857,stroke-width:2px,color:#fff
@@ -70,7 +96,6 @@ flowchart LR
     DB[(PostgreSQL JSON Columns)]:::db -->|Query Topics & Prerequisites| NX[NetworkX Graph Builder]:::logic
     NX -->|Topological Sort| Graph[Interactive PyVis Widget]:::logic
     Graph -->|Renders UI| Streamlit
-```
 
 ## 🛠️ Technology Stack
 *   **Frontend**: Streamlit, PyVis (HTML Components)

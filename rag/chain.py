@@ -14,13 +14,18 @@ class RAGChain:
         if provider == "groq":
             self.llm = ChatGroq(
                 model_name=settings.ANSWER_MODEL,
+                api_key=settings.ANSWER_API_KEY or settings.GROQ_API_KEY or "dummy_key"
+            )
+        elif provider == "openai":
+            self.llm = ChatOpenAI(
+                model=settings.ANSWER_MODEL,
                 api_key=settings.ANSWER_API_KEY or "dummy_key"
             )
         else:
+            # OpenAI-compatible provider with custom base_url (set OPENAI_BASE_URL env var)
             self.llm = ChatOpenAI(
                 model=settings.ANSWER_MODEL,
-                api_key=settings.ANSWER_API_KEY or "dummy_key",
-                base_url="https://api.openai.com/v1" if provider == "openai" else None
+                api_key=settings.ANSWER_API_KEY or "dummy_key"
             )
         self.structured_llm = self.llm.with_structured_output(Answer)
         self.retriever = HybridRetriever()

@@ -35,22 +35,26 @@ class ContentUnit(BaseModel):
     parent_unit_id: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
+    searchable_text: Optional[str] = None
     embedding: Optional[List[float]] = None
 
-    @property
-    def searchable_text(self) -> str:
+    def build_searchable_text(self) -> str:
+        """Computes rich searchable text from all enriched fields.
+        Call after all enrichment (VLM, metadata) is complete,
+        then assign: unit.searchable_text = unit.build_searchable_text()"""
         parts = []
         if self.title:
             parts.append(self.title)
         if self.text:
             parts.append(self.text)
         if self.visual_description:
-            parts.append(self.visual_description)
+            parts.append(f"[Visual: {self.visual_description}]")
         if self.ocr_text:
             parts.append(self.ocr_text)
-        if self.concepts:
-            parts.append(", ".join(self.concepts))
         if self.topics:
-            parts.append(", ".join(self.topics))
-        
+            parts.append(f"Topics: {', '.join(self.topics)}")
+        if self.concepts:
+            parts.append(f"Concepts: {', '.join(self.concepts)}")
+        if self.prerequisites:
+            parts.append(f"Prerequisites: {', '.join(self.prerequisites)}")
         return " | ".join(parts)

@@ -11,7 +11,7 @@ class VLMService:
             self.client = None
         else:
             self.client = genai.Client(api_key=self.api_key)
-            self.model = 'gemini-3.7-flash'
+            self.model = 'gemini-2.0-flash'
 
     def describe_image(self, image_path: str) -> str:
         if not self.client:
@@ -21,7 +21,12 @@ class VLMService:
             import time
             img = PIL.Image.open(image_path)
             
-            models_to_try = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash']
+            # Try models in order from newest/fastest to fallback
+            models_to_try = [
+                'gemini-2.0-flash',
+                'gemini-1.5-flash',
+                'gemini-1.5-pro',
+            ]
             
             for model_name in models_to_try:
                 try:
@@ -35,7 +40,7 @@ class VLMService:
                     return response.text
                 except Exception as e:
                     error_msg = str(e).lower()
-                    if any(err in error_msg for err in ["429", "quota", "503", "unavailable"]):
+                    if any(err in error_msg for err in ["429", "quota", "503", "unavailable", "resource_exhausted"]):
                         print(f"Gemini API ({model_name}) busy. Failing over to next model...")
                         time.sleep(2)
                         continue

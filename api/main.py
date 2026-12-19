@@ -3,13 +3,13 @@ from pydantic import BaseModel
 import shutil
 import os
 import asyncio
+import tempfile
 from services.ingestion_service import ingestion_service
 
 app = FastAPI(title="Multimodal RAG API")
 
-# 7. GPU Concurrency Control
-# This ensures that no matter how many parallel requests hit the API, 
-# only ONE heavy ingestion task uses the GPU/CPU heavily at a time.
+# GPU Concurrency Control
+# Ensures only ONE heavy ingestion task runs at a time, regardless of parallel requests.
 gpu_semaphore = asyncio.Semaphore(1)
 
 def run_ingest_pdf(file_path: str):
@@ -46,19 +46,22 @@ async def background_ingest_video(url: str):
 
 @app.post("/api/ingest/pdf")
 async def ingest_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    tmp_path = f"temp_{file.filename}"
-    with open(tmp_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    
+    # Write to a proper temp file so it survives until the background task reads it
+    suffix = os.path.splitext(file.filename or "upload")[1] or ".pdf"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        shutil.copyfileobj(file.file, tmp)
+        tmp_path = tmp.name
+
     background_tasks.add_task(background_ingest_pdf, tmp_path)
     return {"status": "processing", "message": "PDF ingestion queued."}
 
 @app.post("/api/ingest/pptx")
 async def ingest_pptx(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    tmp_path = f"temp_{file.filename}"
-    with open(tmp_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-        
+    suffix = os.path.splitext(file.filename or "upload")[1] or ".pptx"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        shutil.copyfileobj(file.file, tmp)
+        tmp_path = tmp.name
+
     background_tasks.add_task(background_ingest_pptx, tmp_path)
     return {"status": "processing", "message": "PPTX ingestion queued."}
 
@@ -78,7 +81,9 @@ class AskRequest(BaseModel):
 async def ask_question(request: AskRequest):
     from services.answer_service import answer_service
     # Run the heavy LLM chain in a thread to prevent blocking the event loop
-    result = await asyncio.to_thread(answer_service.answer_question, request.question, request.chat_history)
+    result = await asyncio.to_thread(
+        answer_service.answer_question, request.question, request.chat_history
+    )
     return result
 
 @app.get("/api/graph/{concept}")

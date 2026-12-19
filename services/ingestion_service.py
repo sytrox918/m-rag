@@ -125,11 +125,6 @@ class IngestionService:
             
             if descriptions:
                 unit.visual_description = "\n\n".join(descriptions)
-                # Append visual description so it gets embedded for semantic search!
-                if unit.searchable_text:
-                    unit.searchable_text += f"\n\n[Visual Description: {unit.visual_description}]"
-                else:
-                    unit.searchable_text = f"[Visual Description: {unit.visual_description}]"
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
             executor.map(process_unit_vlm, units)
@@ -140,17 +135,11 @@ class IngestionService:
         t_meta_start = time.time()
         from services.metadata_service import metadata_service
         metadata_service.enrich_units(units)
-        
-        # Append extracted metadata to searchable text to improve embedding quality
-        for unit in units:
-            meta_text = ""
-            if unit.topics: meta_text += f"\nTopics: {', '.join(unit.topics)}"
-            if unit.concepts: meta_text += f"\nConcepts: {', '.join(unit.concepts)}"
-            if unit.prerequisites: meta_text += f"\nPrerequisites: {', '.join(unit.prerequisites)}"
-            if meta_text and unit.searchable_text:
-                unit.searchable_text += f"\n\n[Extracted Metadata]{meta_text}"
-                
         t_meta = time.time() - t_meta_start
+
+        # 1.75 Build final searchable text from all enriched fields (VLM + metadata)
+        for unit in units:
+            unit.searchable_text = unit.build_searchable_text()
 
         # 2. Batch embed
         t_embed_start = time.time()

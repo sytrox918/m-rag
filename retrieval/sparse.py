@@ -24,11 +24,13 @@ class SparseRetriever:
             unit_map = {u.id: u for u in units}
             
             # Preserve order from the query results
-            return [{
+            output = [{
                 "unit": unit_map[r['id']],
                 "score": r['rank']
             } for r in result if r['id'] in unit_map]
             
+            db.expunge_all()
+            return output
         finally:
             db.close()
 

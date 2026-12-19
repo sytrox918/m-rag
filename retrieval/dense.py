@@ -8,18 +8,23 @@ class DenseRetriever:
         query_embedding = embedding_service.embed_text(query)
         db = next(get_db())
         try:
-            stmt = select(ContentUnitModel).order_by(
-                ContentUnitModel.embedding.cosine_distance(query_embedding)
-            ).limit(top_k)
+            cosine_dist = ContentUnitModel.embedding.cosine_distance(query_embedding)
+            stmt = select(
+                ContentUnitModel,
+                (1 - cosine_dist).label("similarity")
+            ).order_by(cosine_dist).limit(top_k)
             
-            results = db.execute(stmt).scalars().all()
+            rows = db.execute(stmt).all()
             
-            return [{
-                "unit": result,
-                # We can approximate score by taking 1 - distance, but order is more important for RRF
-                "score": 1.0 # placeholder score, order is what matters for RRF
-            } for result in results]
+            output = [{
+                "unit": row[0],
+                "score": float(row[1]) if row[1] is not None else 0.0
+            } for row in rows]
+            
+            db.expunge_all()
+            return output
         finally:
             db.close()
 
 dense_retriever = DenseRetriever()
+
