@@ -1,130 +1,91 @@
+"""Build a bounded, source-attributed prerequisite view from local metadata."""
+from html import escape
+import re
+
 import networkx as nx
-from storage.postgres import get_db, ContentUnitModel
-from typing import List, Dict
+from sqlalchemy import select
+
+from storage.postgres import SessionLocal, ContentUnitModel as Unit
+
+
+def canonical(name):
+    return " ".join(name.casefold().split())
+
 
 class GraphService:
-    def __init__(self):
-        pass
-
-    def build_graph(self) -> nx.DiGraph:
-        """
-        Builds a directed Knowledge Graph from the Postgres database.
-        Edges flow from Prerequisite -> Topic
-        """
-        db = next(get_db())
-        G = nx.DiGraph()
-        try:
-            units = db.query(ContentUnitModel).all()
-            
-            for unit in units:
-                if not unit.topics:
+    def build_graph(self):
+        graph = nx.DiGraph()
+        fields = (Unit.id, Unit.document_id, Unit.document_name, Unit.source_type, Unit.topics,
+                  Unit.prerequisites, Unit.page, Unit.slide, Unit.start_time)
+        with SessionLocal() as db:
+            for row in db.execute(select(*fields).execution_options(yield_per=128)):
+                topics = {canonical(t) for t in row.topics or []} - {""}
+                prereqs = {canonical(p) for p in row.prerequisites or []} - topics - {""}
+                if not topics:
                     continue
-                    
-                # Add nodes for all topics in this unit
-                for topic in unit.topics:
-                    topic = topic.strip().lower()
-                    if not G.has_node(topic):
-                        G.add_node(topic, type="topic", sources=[])
-                    G.nodes[topic]['sources'].append({
-                        "unit_id": unit.id,
-                        "source_type": unit.source_type,
-                        "document_name": unit.document_name
-                    })
-                
-                # If there are prerequisites, link them to the topics
-                if unit.prerequisites:
-                    for prereq in unit.prerequisites:
-                        prereq = prereq.strip().lower()
-                        if not G.has_node(prereq):
-                            G.add_node(prereq, type="prerequisite", sources=[])
-                            
-                        # Add edges from Prerequisite -> Topic
-                        for topic in unit.topics:
-                            topic = topic.strip().lower()
-                            G.add_edge(prereq, topic, weight=1)
-            return G
-        finally:
-            db.close()
+                source = {"unit_id": row.id, "document_id": row.document_id,
+                          "document_name": row.document_name, "source_type": row.source_type,
+                          "page": row.page, "slide": row.slide, "start_time": row.start_time}
+                for topic in sorted(topics):
+                    graph.add_node(topic, type="topic")
+                    sources = graph.nodes[topic].setdefault("sources", [])
+                    if len(sources) < 2:
+                        sources.append(source)
+                    for prereq in sorted(prereqs):
+                        if prereq not in graph:
+                            graph.add_node(prereq, type="prerequisite", sources=[])
+                        if graph.has_edge(prereq, topic):
+                            graph[prereq][topic]["weight"] += 1
+                        else:
+                            graph.add_edge(prereq, topic, weight=1, evidence=source)
+        return graph
 
-    def get_learning_path(self, target_concept: str) -> Dict:
-        """
-        Calculates the topological order of prerequisites needed to understand the target concept.
-        """
-        G = self.build_graph()
-        target = target_concept.strip().lower()
-        
-        # If the exact concept doesn't exist, try to find a partial match
-        if target not in G:
-            matches = [node for node in G.nodes() if target in node]
-            if matches:
-                target = matches[0] # Take best match
-            else:
-                return {"error": f"Concept '{target_concept}' not found in the knowledge graph."}
-        
-        # Get all ancestors (prerequisites) of the target concept
+    def _resolve(self, graph, concept):
+        target = canonical(concept)
+        if not target:
+            return None
+        if target in graph:
+            return target
+        return min((n for n in graph if target in n), key=lambda n: (len(n), n), default=None)
+
+    def get_learning_path(self, target_concept, graph=None):
+        graph = graph if graph is not None else self.build_graph()
+        target = self._resolve(graph, target_concept)
+        if target is None:
+            return {"error": f"No topic matched '{target_concept}'. Try Enrich in the library."}
+        curriculum = graph.subgraph(nx.ancestors(graph, target) | {target})
         try:
-            ancestors = nx.ancestors(G, target)
-            # Create a subgraph of just the target and its ancestors
-            subgraph = G.subgraph(list(ancestors) + [target])
-            
-            # Sort them topologically so you learn the base prerequisites first!
-            learning_order = list(nx.topological_sort(subgraph))
-            
-            path_details = []
-            for node in learning_order:
-                sources = G.nodes[node].get('sources', [])
-                path_details.append({
-                    "concept": node,
-                    "recommended_sources": sources[:2] # Top 2 sources to learn this concept
-                })
-                
-            return {
-                "target_concept": target,
-                "path": path_details
-            }
+            order = list(nx.lexicographical_topological_sort(curriculum))
         except nx.NetworkXUnfeasible:
-            # Graph has a cycle (circular dependency)
-            return {"error": "Circular dependency detected in prerequisites."}
+            return {"error": "The extracted prerequisites form a cycle. Review their sources."}
+        steps = [{"concept": node, "recommended_sources": graph.nodes[node].get("sources", []),
+                  "dependencies": [{"concept": p, **graph[p][node]}
+                                   for p in curriculum.predecessors(node)]} for node in order]
+        return {"target_concept": target, "path": steps}
 
-    def generate_visual_graph(self, target_concept: str = None) -> str:
-        """
-        Generates a pyvis HTML string for the graph.
-        """
+    def generate_visual_graph(self, target_concept=None, graph=None):
         from pyvis.network import Network
-        G = self.build_graph()
-        
+        graph = graph if graph is not None else self.build_graph()
         if target_concept:
-            target = target_concept.strip().lower()
-            matches = [node for node in G.nodes() if target in node]
-            if matches:
-                target = matches[0]
-                ancestors = nx.ancestors(G, target)
-                G = G.subgraph(list(ancestors) + [target])
-        
-        # Build pyvis network
-        net = Network(height="500px", width="100%", bgcolor="#222222", font_color="white", directed=True)
-        
-        # Color nodes based on type
-        for node_id, data in G.nodes(data=True):
-            color = "#00d2ff" if data.get('type') == 'topic' else "#ff0055"
-            net.add_node(node_id, label=node_id.title(), color=color, shape="dot", size=20)
-            
-        for source, target in G.edges():
-            net.add_edge(source, target, color="#666666")
-            
+            target = self._resolve(graph, target_concept)
+            if target is None:
+                return ""
+            graph = graph.subgraph(nx.ancestors(graph, target) | {target})
+        if len(graph) > 150:
+            return "<p>More than 150 topics. Use the reading order below or select a narrower concept.</p>"
+        net = Network(height="500px", width="100%", bgcolor="#FBFAF6", font_color="#192E2B",
+                      directed=True, cdn_resources="in_line")
+        identifiers = {name: i for i, name in enumerate(graph)}
+        for node, data in graph.nodes(data=True):
+            color = "#5CA08A" if data["type"] == "topic" else "#E7A552"
+            net.add_node(identifiers[node], label=escape(node.title()), color=color, shape="dot", size=20)
+        for source, target in graph.edges():
+            net.add_edge(identifiers[source], identifiers[target], color="#666666")
         net.repulsion(node_distance=150, spring_length=100)
-        
-        import tempfile
-        import os
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".html") as tmp:
-            net.save_graph(tmp.name)
-            with open(tmp.name, 'r', encoding='utf-8') as f:
-                html_data = f.read()
-        try:
-            os.unlink(tmp.name)
-        except:
-            pass
-            
-        return html_data
+        # PyVis includes two optional external Bootstrap imports even in inline mode.
+        return re.sub(r'<link\s+href="https://cdn\.jsdelivr\.net/npm/bootstrap[^>]+>|'
+                      r'<script\s+src="https://cdn\.jsdelivr\.net/npm/bootstrap[^>]+></script>',
+                      "", net.generate_html())
+
 
 graph_service = GraphService()

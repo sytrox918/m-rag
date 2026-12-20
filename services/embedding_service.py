@@ -1,23 +1,30 @@
-from langchain_huggingface import HuggingFaceEmbeddings
+from threading import RLock
 from config.settings import settings
-import os
+
+cpu_lock = RLock()
+
 
 class EmbeddingService:
-    def __init__(self):
-        self.model_name = settings.EMBEDDING_MODEL
-        import torch
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        # For bge-m3, we can use HuggingFaceEmbeddings
-        self.embeddings = HuggingFaceEmbeddings(
-            model_name=self.model_name,
-            model_kwargs={'device': device}, 
-            encode_kwargs={'normalize_embeddings': True, 'batch_size': 32}
-        )
-        
-    def embed_text(self, text: str) -> list[float]:
-        return self.embeddings.embed_query(text)
-        
-    def embed_batch(self, texts: list[str]) -> list[list[float]]:
-        return self.embeddings.embed_documents(texts)
+    _model = None
+
+    def embed_text(self, text):
+        return self.embed_batch([text])[0]
+
+    def embed_batch(self, texts):
+        if not texts:
+            return []
+        with cpu_lock:
+            if self._model is None:
+                import torch
+                from sentence_transformers import SentenceTransformer
+                torch.set_num_threads(4)
+                model = SentenceTransformer(settings.EMBEDDING_MODEL, device="cpu",
+                                            local_files_only=settings.LOCAL_FILES_ONLY)
+                if model.get_embedding_dimension() != 384:
+                    raise ValueError("Local index requires a 384-dimensional embedding model")
+                self._model = model
+            return self._model.encode(texts, normalize_embeddings=True, batch_size=8,
+                                      show_progress_bar=False).tolist()
+
 
 embedding_service = EmbeddingService()

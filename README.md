@@ -1,46 +1,114 @@
-# 🧠 Multimodal Educational RAG System
+# Folio · M-RAG
 
-A state-of-the-art, GPU-accelerated Multimodal RAG system built specifically for educational content. This system can digest Videos, PDFs, and PowerPoints, visually understand diagrams, mathematically graph prerequisites, and act as a conversational AI tutor with flawless source grounding.
+A local study library for PDFs, PowerPoint decks and recordings. Search by keyword, ask questions with citations, compare pages, generate learning paths and practice with fill-in-the-blank cards. Streamlit and FastAPI share one job queue and index.
 
-## ✨ Key Features
+## Run on this Windows laptop
 
-*   **Multimodal Ingestion**: Natively processes YouTube Videos (audio + scene changes), PDFs, and PPTX files.
-*   **Vision Language Processing**: Extracts frames, charts, and diagrams and passes them through **Gemini 3.7 Flash** to embed their visual context.
-*   **True Knowledge Graph**: Dynamically extracts topics and prerequisites using Llama 3.1, building a topological curriculum graph via **NetworkX** that can be visualized interactively in the UI.
-*   **Advanced Hybrid Retrieval**: Combines Dense (BGE-M3) and Sparse (Postgres GIN BM25) search using **Reciprocal Rank Fusion (RRF)**, followed by a **Cross-Encoder Reranker** (`BAAI/bge-reranker-v2-m3`) for ultimate precision.
-*   **Conversational Tutor Chat**: Multi-session memory architecture that contextually rewrites follow-up questions while maintaining absolute source grounding.
-*   **GPU Acceleration**: Whisper and BGE-M3 embeddings automatically utilize CUDA for extreme inference speed.
+From the repository root, start Ollama and check that `ollama list` includes `qwen3-vl:4b`. Launch the workspace from PowerShell.
 
-## 🚀 Quickstart
+```powershell
+.\.venv\Scripts\python.exe -B -m streamlit run app.py
+```
 
-### 1. Installation
-```bash
+Alternatively run `.\run.ps1`. Streamlit listens on the loopback interface. Open **Library** and add a PDF, PPTX, MP4, MKV, MOV, WebM, WAV or MP3. The Video URL option downloads a supported public recording using yt-dlp and requires network access.
+
+**For large files use Local path.** Browser uploads are capped at 200 MB. Local paths stream in 1 MiB blocks to a durable copy. Keep enough disk space for that copy, extracted images, the local index and temporary checkpoints. The source stays available for previews after indexing. Use the laptop's local filesystem for the job directory.
+
+- Leave topic extraction off for a fast first pass. Choose **Enrich** later to add topic labels, refresh vectors and retry missing descriptions. Detailed mode makes a local model request per passage.
+- **Pause** takes effect at a checkpoint. **Resume** continues unfinished work. Keep a workspace or API process running for the worker. If the process exits, reopening the app restarts interrupted work. Duplicate file bytes reuse the same import. YouTube watch, short and share links for the same video reuse one import.
+- **Reader** browses twelve passages at a time. Keyword search shows up to sixty matches. Practice cards hide terms in verbatim sentences. Download a full Markdown reading or a WebVTT transcript from the Reader. Transcript cues use approximate 15-second windows. A PDF page or short recording excerpt is decoded only when requested.
+- **Tutor** supports a single source or the whole library. Try “Compare pages 5 and 12”, “What is shown in the chart on slide 7?” or “What is discussed at 12:30?”. Select a single source for precise location queries. Use Save notes to export the active conversation before leaving the session.
+- **Learning paths** uses extracted metadata. These relationships are suggestions. Review original sources before relying on them.
+
+## Import from a terminal
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts/import_local.py "D:\Study\book.pdf" "D:\Study\lecture.mp4" "D:\Study\slides.pptx"
+```
+
+Use `--detailed` for topic extraction. Rerun the command to resume failed or paused jobs. The process reports progress and exits when its jobs finish. Prefer one running application to minimize CPU model memory.
+
+## First installation on another machine
+
+Create a Python virtual environment and install dependencies.
+
+```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1 # Windows
-# source .venv/bin/activate # Linux/Mac
-
-pip install -r requirements.txt
-pip install pyvis networkx # For Knowledge Graph
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+ollama pull qwen3-vl:4b
 ```
 
-### 2. Configuration
-Copy `.env.example` to `.env` and provide your credentials.
-You will need:
-*   A **Supabase / Postgres DB** (with pgvector extension)
-*   A **Groq API Key** (for Llama-3.1 Answer Generation)
-*   A **Gemini API Key** (for Vision Processing)
+Install Ollama separately. For YouTube imports, install Node.js 24 or Deno on PATH. The yt-dlp default extras provide the JavaScript challenge components. The laptop profile uses locally cached Hugging Face weights. On a fresh machine allow a one-time download with `$env:LOCAL_FILES_ONLY="false"` while loading the models, or pre-download these repositories into the Hugging Face cache.
 
-### 3. Initialize Database
-Create the necessary pgvector tables:
-```bash
-python scripts/init_db.py
+- sentence-transformers/all-MiniLM-L6-v2
+- BAAI/bge-reranker-base
+- Systran/faster-whisper-tiny
+
+```powershell
+.\.venv\Scripts\python.exe -c "from services.embedding_service import embedding_service; embedding_service.embed_text('test')"
+.\.venv\Scripts\python.exe -c "from services.reranker_service import reranker_service; print(reranker_service.model)"
+.\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('tiny',device='cpu',compute_type='int8')"
 ```
 
-### 4. Run the Dashboard
-```bash
-streamlit run app.py
+Restore `LOCAL_FILES_ONLY=true` for normal use. The app uses the Ollama URL configured in settings. Keep it on loopback for local-only processing. No Groq, Gemini or OpenAI credentials are used. If the installed Ollama version cannot load the model, check `ollama show qwen3-vl:4b` and update Ollama.
+
+## Storage and compatibility
+
+No configuration file is required. Optional overrides are listed in `.env.example`. The default SQLite library is `.local/library.db`. Original files, job state and image descriptions are under `.local/`. Images are under `assets/`. Keep both folders together when backing up the workspace. Stop the app before making a filesystem backup. Treat them as private study data.
+
+For an existing PostgreSQL installation set `DATABASE_BACKEND=postgres` and the POSTGRES settings in `.env`. PostgreSQL needs pgvector and schema creation permissions. Run these commands against the intended database.
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts/init_db.py
+.\.venv\Scripts\python.exe -B scripts/reindex_local.py
 ```
 
-## 🏗️ Architecture
+The first creates missing tables and indexes. The second fills missing 384-dimensional local vectors in batches. Existing 1,024-dimensional vectors are preserved. SQLite and PostgreSQL are separate libraries. Changing the backend does not copy data. Use a separate DATA_DIR per PostgreSQL database. Old 1,024-dimensional model names in .env must be removed before using MiniLM.
 
-Check out the full technical architecture flowcharts and design decisions in [ARCHITECTURE.md](ARCHITECTURE.md).
+## API
+
+See the [guided study API](STUDY_API.md) for lesson sessions, source navigation, voice input and output, adaptive quizzes, and a PowerShell walkthrough.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000/docs for the interactive OpenAPI interface. Use a single worker and keep the app local. There is no authentication or user isolation.
+
+| Method | Path | Input |
+| --- | --- | --- |
+| POST | /api/ingest/pdf, /api/ingest/pptx, /api/ingest/recording | multipart file, optional ?detailed=false |
+| POST | /api/ingest/video | JSON with url and optional detailed |
+| GET | /api/jobs or /api/jobs/{id} | progress, stage and warnings |
+| POST | /api/jobs/{id}/{action} | pause, resume or enhance |
+| POST | /api/ask | JSON with question, optional chat_history and document_id |
+| GET | /api/graph/{concept} | learning path and graph HTML |
+
+The import ID is also the document ID. HTTP 202 indicates queue acceptance. Check the job before querying. API imports default to detailed mode for compatibility.
+
+## Validation
+
+See [local validation results](VALIDATION.md) for measured times and test boundaries.
+
+The doctor checks local model files, Ollama, FFmpeg, Python packages and database support without loading weights.
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts/doctor.py
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -B scripts/check_workspace.py
+.\.venv\Scripts\python.exe -B scripts/evaluate_local.py
+.\.venv\Scripts\python.exe -B scripts/stress_local.py
+```
+
+For deeper checks, run `scripts/check_recovery.py` to interrupt a disposable process after two checkpoints and `scripts/check_large_uploads.py` to generate image-heavy PDF and PPTX files larger than 200 MiB. The latter test requires about 1 GiB of temporary disk space and replaces model calls with test doubles.
+
+The unittest command runs isolated regressions. The other checks use local models and temporary libraries. The stress script generates a 1,000-page text PDF, a 400-slide text deck and a one-hour synthetic video. Supply a short spoken WAV as its first argument for a looped speech test. The evaluation fixture tests a small set of known answers, citations and abstentions. Its scores do not establish accuracy on other material.
+
+## Limitations
+
+- Visual processing uses selected page renders and embedded slide images. PowerPoint animations, some vector artwork, exact diagram geometry and complex layout can be lost. Export a deck to PDF when slide appearance matters.
+- Audio is transcribed in minute-sized windows. Citation offsets are approximate. Frames are sampled every 15 seconds and similar frames skipped. Fast changes and words spanning window boundaries can be missed. The tiny Whisper model prioritizes memory usage.
+- Generated passages, visual readings and self-verification are fallible. The same local model generates and checks answers. Inspect citations for important conclusions.
+- SQLite uses a streaming cosine scan and FTS5. Large collections can benefit from PostgreSQL with HNSW. Search quality depends on the model language and source quality.
+- A paused or failed job retains its original copy and checkpoint files. Job state and conversations are local. Streamlit chat ends with the browser session. Guided study sessions persist in the database until deleted.
+- The original architecture report is historical. See ARCHITECTURE.md for the current implementation.

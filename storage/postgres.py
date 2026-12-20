@@ -1,4 +1,5 @@
-from sqlalchemy import Column, String, Integer, Float, Text, JSON, DateTime, ForeignKey, Index
+from pathlib import Path
+from sqlalchemy import event, Column, String, Integer, Float, Text, JSON, DateTime, ForeignKey, Index
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy import create_engine
@@ -7,6 +8,14 @@ from pgvector.sqlalchemy import Vector
 from config.settings import settings
 
 Base = declarative_base()
+
+class StudySession(Base):
+    __tablename__ = "study_sessions"
+    id = Column(String, primary_key=True)
+    revision = Column(Integer, nullable=False)
+    data = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
 
 class DocumentModel(Base):
     __tablename__ = 'documents'
@@ -55,8 +64,8 @@ class ContentUnitModel(Base):
     __table_args__ = (
         Index('idx_content_units_embedding', 'embedding', postgresql_using='hnsw',
               postgresql_with={'m': 16, 'ef_construction': 64},
-              postgresql_ops={'embedding': 'vector_cosine_ops'}),
-        Index('idx_content_units_searchable_text', sql_text("to_tsvector('english', coalesce(searchable_text, ''))"), postgresql_using='gin'),
+              postgresql_ops={'embedding': 'vector_cosine_ops'}).ddl_if(dialect='postgresql'),
+        Index('idx_content_units_searchable_text', sql_text("to_tsvector('english', coalesce(searchable_text, ''))"), postgresql_using='gin').ddl_if(dialect='postgresql'),
     )
 
 class AssetModel(Base):
@@ -68,7 +77,41 @@ class AssetModel(Base):
     asset_type = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-engine = create_engine(settings.database_url)
+class LocalEmbedding(Base):
+    __tablename__ = "local_embeddings"
+    unit_id = Column(String, ForeignKey("content_units.id", ondelete="CASCADE"), primary_key=True)
+    model = Column(String, nullable=False)
+    vector = Column(Vector(384), nullable=False)
+    __table_args__ = (Index("local_embedding_hnsw", "vector", postgresql_using="hnsw",
+                            postgresql_ops={"vector": "vector_cosine_ops"}).ddl_if(dialect="postgresql"),)
+
+
+Path(settings.DATA_DIR).mkdir(parents=True, exist_ok=True)
+engine = create_engine(settings.database_url, pool_pre_ping=True)
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def configure_sqlite(connection, _):
+        connection.execute("PRAGMA busy_timeout=30000")
+        connection.execute("PRAGMA foreign_keys=ON")
+
+
+def initialize():
+    with engine.begin() as conn:
+        if engine.dialect.name == "sqlite":
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        else:
+            conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
+        Base.metadata.create_all(conn)
+        if engine.dialect.name == "sqlite":
+            conn.exec_driver_sql("CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5(id UNINDEXED, body)")
+            conn.exec_driver_sql("""CREATE TRIGGER IF NOT EXISTS index_passage AFTER INSERT ON content_units
+                BEGIN INSERT INTO passages(id, body) VALUES (new.id, new.searchable_text); END""")
+            conn.exec_driver_sql("""CREATE TRIGGER IF NOT EXISTS update_passage AFTER UPDATE OF searchable_text
+                ON content_units BEGIN UPDATE passages SET body=new.searchable_text WHERE id=new.id; END""")
+            conn.exec_driver_sql("""CREATE TRIGGER IF NOT EXISTS delete_passage AFTER DELETE ON content_units
+                BEGIN DELETE FROM passages WHERE id=old.id; END""")
+
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def get_db():

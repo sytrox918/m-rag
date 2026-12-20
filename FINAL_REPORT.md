@@ -1,3 +1,5 @@
+> Historical report for the original prototype. For the local implementation, see [README](README.md) and [architecture](ARCHITECTURE.md).
+
 # Final Deliverable: Multimodal Educational RAG System
 
 ## 1. Final Architecture

@@ -58,3 +58,14 @@ class ContentUnit(BaseModel):
         if self.prerequisites:
             parts.append(f"Prerequisites: {', '.join(self.prerequisites)}")
         return " | ".join(parts)
+
+
+class ParsedAsset(BaseModel):
+    id: str
+    file_path: str
+    asset_type: str
+
+
+class ParsedDocument(BaseModel):
+    units: list[ContentUnit]
+    assets: list[ParsedAsset] = Field(default_factory=list)

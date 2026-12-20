@@ -1,97 +1,104 @@
-from fastapi import FastAPI, UploadFile, File, BackgroundTasks
-from pydantic import BaseModel
-import shutil
-import os
-import asyncio
-import tempfile
-from services.ingestion_service import ingestion_service
+from contextlib import asynccontextmanager
+from typing import Literal
 
-app = FastAPI(title="Multimodal RAG API")
+from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, HttpUrl
 
-# GPU Concurrency Control
-# Ensures only ONE heavy ingestion task runs at a time, regardless of parallel requests.
-gpu_semaphore = asyncio.Semaphore(1)
+from api.study import router as study_router
+from config.settings import settings
+from services.jobs import jobs
+from services.ollama_service import InferenceError
 
-def run_ingest_pdf(file_path: str):
-    try:
-        metrics = ingestion_service.ingest_pdf(file_path)
-        print(f"✅ Background PDF Ingestion Completed!\nMetrics: {metrics}")
-    finally:
-        if os.path.exists(file_path):
-            os.unlink(file_path)
 
-def run_ingest_pptx(file_path: str):
-    try:
-        metrics = ingestion_service.ingest_pptx(file_path)
-        print(f"✅ Background PPTX Ingestion Completed!\nMetrics: {metrics}")
-    finally:
-        if os.path.exists(file_path):
-            os.unlink(file_path)
+@asynccontextmanager
+async def lifespan(app):
+    jobs.start()
+    yield
 
-def run_ingest_video(url: str):
-    metrics = ingestion_service.ingest_video(url)
-    print(f"✅ Background Video Ingestion Completed!\nMetrics: {metrics}")
 
-async def background_ingest_pdf(file_path: str):
-    async with gpu_semaphore:
-        await asyncio.to_thread(run_ingest_pdf, file_path)
+app = FastAPI(title="M-RAG · Local library", lifespan=lifespan)
 
-async def background_ingest_pptx(file_path: str):
-    async with gpu_semaphore:
-        await asyncio.to_thread(run_ingest_pptx, file_path)
 
-async def background_ingest_video(url: str):
-    async with gpu_semaphore:
-        await asyncio.to_thread(run_ingest_video, url)
+origins = [value.strip() for value in settings.STUDY_CLIENT_ORIGINS.split(",") if value.strip()]
+if origins:
+    app.add_middleware(CORSMiddleware, allow_origins=origins,
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Range"],
+                       expose_headers=["Content-Range", "Accept-Ranges"])
+app.include_router(study_router)
 
-@app.post("/api/ingest/pdf")
-async def ingest_pdf(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    # Write to a proper temp file so it survives until the background task reads it
-    suffix = os.path.splitext(file.filename or "upload")[1] or ".pdf"
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        shutil.copyfileobj(file.file, tmp)
-        tmp_path = tmp.name
 
-    background_tasks.add_task(background_ingest_pdf, tmp_path)
-    return {"status": "processing", "message": "PDF ingestion queued."}
+@app.exception_handler(InferenceError)
+async def inference_unavailable(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=503)
 
-@app.post("/api/ingest/pptx")
-async def ingest_pptx(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    suffix = os.path.splitext(file.filename or "upload")[1] or ".pptx"
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        shutil.copyfileobj(file.file, tmp)
-        tmp_path = tmp.name
-
-    background_tasks.add_task(background_ingest_pptx, tmp_path)
-    return {"status": "processing", "message": "PPTX ingestion queued."}
 
 class VideoRequest(BaseModel):
-    url: str
+    url: HttpUrl
+    detailed: bool = True
 
-@app.post("/api/ingest/video")
-async def ingest_video(request: VideoRequest, background_tasks: BackgroundTasks):
-    background_tasks.add_task(background_ingest_video, request.url)
-    return {"status": "processing", "message": "Video ingestion queued."}
+
+@app.post("/api/ingest/video", status_code=202)
+def video(request: VideoRequest):
+    return jobs.submit("video", request.url.host, url=str(request.url), detailed=request.detailed)
+
+
+@app.post("/api/ingest/{kind}", status_code=202)
+def upload(kind: Literal["pdf", "pptx", "recording"], file: UploadFile, detailed: bool = True):
+    return jobs.submit("video" if kind == "recording" else kind,
+                       file.filename or f"upload.{kind}", file.file, detailed=detailed)
+
+
+@app.get("/api/jobs")
+def list_jobs():
+    return jobs.list()
+
+
+@app.get("/api/jobs/{key}")
+def get_job(key: str):
+    try:
+        return jobs.get(key)
+    except KeyError:
+        raise HTTPException(404, "Unknown job")
+
+
+@app.post("/api/jobs/{key}/{action}")
+def update_job(key: str, action: Literal["pause", "resume", "enhance"]):
+    try:
+        return jobs.control(key, action)
+    except KeyError:
+        raise HTTPException(404, "Unknown job")
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
 
 class AskRequest(BaseModel):
-    question: str
-    chat_history: list = []
+    question: str = Field(min_length=1, max_length=600)
+    chat_history: list[Message] = Field(default_factory=list)
+    document_id: str | None = None
+
 
 @app.post("/api/ask")
-async def ask_question(request: AskRequest):
+def ask_question(request: AskRequest):
     from services.answer_service import answer_service
-    # Run the heavy LLM chain in a thread to prevent blocking the event loop
-    result = await asyncio.to_thread(
-        answer_service.answer_question, request.question, request.chat_history
-    )
-    return result
+    try:
+        result = answer_service.answer_question(request.question,
+            [m.model_dump() for m in request.chat_history], request.document_id)
+        result.pop("evidence_docs", None)
+        return result
+    except InferenceError as exc:
+        raise HTTPException(503, str(exc))
+
 
 @app.get("/api/graph/{concept}")
-async def get_graph(concept: str):
+def get_graph(concept: str):
     from services.graph_service import graph_service
-    path_data = await asyncio.to_thread(graph_service.get_learning_path, concept)
-    html_data = await asyncio.to_thread(graph_service.generate_visual_graph, concept)
-    return {
-        "path_data": path_data,
-        "html_data": html_data
-    }
+    graph = graph_service.build_graph()
+    return {"path_data": graph_service.get_learning_path(concept, graph),
+            "html_data": graph_service.generate_visual_graph(concept, graph)}

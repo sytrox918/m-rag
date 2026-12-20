@@ -1,39 +1,36 @@
-import torch
-from sentence_transformers import CrossEncoder
+import psutil
+
 from config.settings import settings
+from services.embedding_service import cpu_lock
+
 
 class RerankerService:
     def __init__(self):
-        # We use a lightweight cross-encoder to save memory while providing massive accuracy gains
-        # BAAI/bge-reranker-v2-m3 is very strong for multilingual RAG
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.model_name = settings.RERANKER_MODEL
-        print(f"Loading Reranker Model: {self.model_name} on {self.device}")
-        
-        # Load the model lazily to save startup time if not used immediately
         self._model = None
-        
+
     @property
     def model(self):
         if self._model is None:
-            self._model = CrossEncoder(self.model_name, device=self.device)
+            from sentence_transformers import CrossEncoder
+            self._model = CrossEncoder(settings.RERANKER_MODEL, device="cpu",
+                                       local_files_only=settings.LOCAL_FILES_ONLY)
         return self._model
 
-    def rerank(self, query: str, documents: list[str], top_k: int = 5) -> list[dict]:
-        """
-        Reranks a list of document strings based on the query.
-        Returns a list of dicts with 'index' and 'score', sorted by highest score.
-        """
+    def rerank(self, query, documents, top_k=5):
         if not documents:
             return []
-            
-        pairs = [[query, doc] for doc in documents]
-        scores = self.model.predict(pairs)
-        
-        # Combine indices and scores, then sort descending
-        ranked = [{"index": i, "score": float(scores[i])} for i in range(len(scores))]
-        ranked.sort(key=lambda x: x["score"], reverse=True)
-        
-        return ranked[:top_k]
+        with cpu_lock:
+            # The cached BGE weights alone occupy about 1.1 GB. Preserve fusion
+            # order under memory pressure instead of swapping during ingestion.
+            if self._model is None and (psutil.virtual_memory().available // 2**20
+                                        < settings.RERANK_MIN_AVAILABLE_MB):
+                return [{"index": i, "score": None} for i in range(min(top_k, len(documents)))]
+            import torch
+            pairs = [[query[:600], doc[:1400]] for doc in documents]
+            scores = self.model.predict(pairs, activation_fn=torch.nn.Identity(),
+                                        batch_size=2, show_progress_bar=False)
+        ranked = [{"index": i, "score": float(s)} for i, s in enumerate(scores)]
+        return sorted(ranked, key=lambda item: item["score"], reverse=True)[:top_k]
+
 
 reranker_service = RerankerService()

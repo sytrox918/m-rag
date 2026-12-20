@@ -1,159 +1,130 @@
-import time
-import uuid
-from ingestion.pdf.parser import PDFParser
-from ingestion.pptx.parser import PPTXParser
-from ingestion.video.parser import VideoParser
+"""Bounded enrichment with restartable on-disk checkpoints and atomic publication."""
+import gzip
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from ingestion.common.content_units import ParsedDocument
 from services.embedding_service import embedding_service
+from services.ollama_service import InferenceError, InvalidOutput
 from storage.vector_store import vector_store
+from storage.postgres import initialize
+
+
+def read_batch(path):
+    with gzip.open(path, "rb") as stream:
+        return ParsedDocument.model_validate_json(stream.read())
+
+
+def parser_for(kind):
+    if kind == "pdf":
+        from ingestion.pdf.parser import PDFParser
+        return PDFParser()
+    if kind == "pptx":
+        from ingestion.pptx.parser import PPTXParser
+        return PPTXParser()
+    from ingestion.video.parser import VideoParser
+    return VideoParser()
+
 
 class IngestionService:
-    def __init__(self):
-        self.pdf_parser = PDFParser()
-        self.pptx_parser = PPTXParser()
-        self.video_parser = VideoParser()
+    def ingest_pdf(self, file_path, *, display_name=None):
+        return self.direct("pdf", file_path, display_name)
 
-    def ingest_pdf(self, file_path: str):
-        t0 = time.time()
-        
-        # 1. Parsing
-        t_parse_start = time.time()
-        units = self.pdf_parser.parse(file_path)
-        t_parse = time.time() - t_parse_start
-        
-        t_vlm = 0
-        t_meta = 0
-        t_embed = 0
-        t_save = 0
-        
-        if units:
-            vector_store.save_document(units[0].document_id, units[0].document_name, 'pdf')
-            t_vlm, t_meta, t_embed, t_save = self._process_and_save_units(units)
-            
-        return {
-            "total_duration": time.time() - t0,
-            "latency": {
-                "parsing": t_parse,
-                "vlm": t_vlm,
-                "metadata_extraction": t_meta,
-                "embedding": t_embed,
-                "database": t_save
-            },
-            "units": len(units),
-            "pages": len(set(u.page for u in units if u.page is not None))
-        }
+    def ingest_pptx(self, file_path, *, display_name=None):
+        return self.direct("pptx", file_path, display_name)
 
-    def ingest_pptx(self, file_path: str):
-        t0 = time.time()
-        
-        t_parse_start = time.time()
-        units = self.pptx_parser.parse(file_path)
-        t_parse = time.time() - t_parse_start
-        
-        t_vlm = 0
-        t_meta = 0
-        t_embed = 0
-        t_save = 0
-        
-        if units:
-            vector_store.save_document(units[0].document_id, units[0].document_name, 'pptx')
-            t_vlm, t_meta, t_embed, t_save = self._process_and_save_units(units)
-            
-        return {
-            "total_duration": time.time() - t0,
-            "latency": {
-                "parsing": t_parse,
-                "vlm": t_vlm,
-                "metadata_extraction": t_meta,
-                "embedding": t_embed,
-                "database": t_save
-            },
-            "units": len(units),
-            "slides": len(set(u.slide for u in units if u.slide is not None))
-        }
+    def ingest_video(self, url):
+        return self.direct("video", url, None)
 
-    def ingest_video(self, url: str):
-        t0 = time.time()
-        
-        t_parse_start = time.time()
-        units = self.video_parser.parse(url)
-        t_parse = time.time() - t_parse_start
-        
-        t_vlm = 0
-        t_meta = 0
-        t_embed = 0
-        t_save = 0
-        
-        if units:
-            vector_store.save_document(units[0].document_id, units[0].document_name, 'video')
-            t_vlm, t_meta, t_embed, t_save = self._process_and_save_units(units)
-            
-        return {
-            "total_duration": time.time() - t0,
-            "latency": {
-                "parsing_and_transcribing": t_parse,
-                "vlm": t_vlm,
-                "metadata_extraction": t_meta,
-                "embedding": t_embed,
-                "database": t_save
-            },
-            "units": len(units),
-            "segments": len(units)
-        }
-        
-    def _process_and_save_units(self, units):
-        # 1. VLM Processing (Parallel)
-        t_vlm_start = time.time()
+    def direct(self, kind, path, name):
+        initialize()
+        with TemporaryDirectory() as temp:
+            return self.process(kind, path, name or Path(path).name, uuid4().hex, Path(temp))
+
+    def enrich(self, parsed, detailed):
         from services.vlm_service import vlm_service
-        from config.settings import settings
-        from pathlib import Path
-        import concurrent.futures
-        
-        assets_dir = Path(settings.ASSETS_DIR)
-        
-        def process_unit_vlm(unit):
-            descriptions = []
-            if unit.asset_ids:
-                for asset_id in unit.asset_ids:
-                    asset_file = assets_dir / f"{asset_id}.png"
-                    if not asset_file.exists():
-                        asset_file = assets_dir / f"{asset_id}.jpg"
-                    
-                    if asset_file.exists():
-                        desc = vlm_service.describe_image(str(asset_file))
-                        if desc:
-                            descriptions.append(desc)
-            
-            if descriptions:
-                unit.visual_description = "\n\n".join(descriptions)
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
-            executor.map(process_unit_vlm, units)
-            
-        t_vlm = time.time() - t_vlm_start
-
-        # 1.5 Metadata Extraction (Topics, Concepts, Prerequisites)
-        t_meta_start = time.time()
         from services.metadata_service import metadata_service
-        metadata_service.enrich_units(units)
-        t_meta = time.time() - t_meta_start
-
-        # 1.75 Build final searchable text from all enriched fields (VLM + metadata)
-        for unit in units:
+        warnings = []
+        descriptions = {}
+        for asset in parsed.assets:
+            try:
+                descriptions[asset.id] = vlm_service.describe_image(asset.file_path)
+            except InvalidOutput as exc:
+                # Retain the image and its location for Enrich. An isolated
+                # malformed response must not block all subsequent pages.
+                warnings.append(str(exc))
+            except InferenceError as exc:
+                if not any((u.text or "").strip() for u in parsed.units):
+                    raise
+                warnings.append(str(exc))
+        for unit in parsed.units:
+            unit.visual_description = "\n".join(descriptions[a] for a in unit.asset_ids if a in descriptions)
             unit.searchable_text = unit.build_searchable_text()
+        if detailed and parsed.units:
+            try:
+                metadata_service.enrich_units(parsed.units)
+                if not warnings:
+                    for unit in parsed.units:
+                        unit.metadata["enriched"] = True
+            except InferenceError as exc:
+                warnings.append(str(exc))
+        for unit in parsed.units:
+            unit.searchable_text = unit.build_searchable_text()
+        searchable = [u for u in parsed.units if u.searchable_text.strip()]
+        for i in range(0, len(searchable), 8):
+            group = searchable[i:i + 8]
+            vectors = embedding_service.embed_batch([u.searchable_text for u in group])
+            for unit, vector in zip(group, vectors, strict=True):
+                unit.embedding = vector
+        return warnings
 
-        # 2. Batch embed
-        t_embed_start = time.time()
-        texts = [u.searchable_text or "" for u in units]
-        embeddings = embedding_service.embed_batch(texts)
-        for unit, emb in zip(units, embeddings):
-            unit.embedding = emb
-        t_embed = time.time() - t_embed_start
-            
-        # 3. Save to database
-        t_save_start = time.time()
-        vector_store.save_content_units(units)
-        t_save = time.time() - t_save_start
-        
-        return t_vlm, t_meta, t_embed, t_save
+    def process(self, kind, path, name, doc_id, folder, progress=lambda **kw: None, detailed=True):
+        if kind == "video" and str(path).startswith(("https://", "http://")):
+            from ingestion.video.parser import download
+            progress(stage="Downloading")
+            marker = folder / "download.json"
+            import json
+            if marker.is_file():
+                path, name = json.loads(marker.read_text(encoding="utf8"))
+            else:
+                path, name = download(path, folder)
+                pending = folder / "download.tmp"
+                pending.write_text(json.dumps([path, name]), encoding="utf8")
+                pending.replace(marker)
+            progress(stage="Reading", name=name)
+        start = 0
+        count = 0
+        issues = []
+        while (folder / f"{start + 1}.gz").exists():
+            cached = read_batch(folder / f"{start + 1}.gz")
+            count += len(cached.units)
+            if cached.units:
+                issues.extend(cached.units[0].metadata.get("warnings", []))
+            start += 1
+        progress(stage="Reading", completed=start)
+        parser = parser_for(kind)
+        for number, total, parsed in parser.batches(path, doc_id, name, start):
+            progress(stage="Enriching", completed=number - 1, total=total)
+            warnings = self.enrich(parsed, detailed)
+            if warnings and parsed.units:
+                for unit in parsed.units:
+                    unit.metadata["warnings"] = warnings
+                issues.extend(warnings)
+            temp = folder / f"{number}.tmp"
+            with gzip.open(temp, "wb", compresslevel=1) as stream:
+                stream.write(parsed.model_dump_json().encode())
+            temp.replace(folder / f"{number}.gz")
+            count += len(parsed.units)
+            start = number
+            progress(stage="Reading", completed=number, total=total, warnings=len(issues))
+        if not count:
+            raise ValueError("No readable text, slides, frames or speech found.")
+        progress(stage="Publishing")
+        batches = (read_batch(folder / f"{i}.gz") for i in range(1, start + 1))
+        vector_store.save_batches(b for b in batches if b.units)
+        return {"units": count, {"pdf": "pages", "pptx": "slides", "video": "minutes"}[kind]: start,
+                "warnings": len(issues), "last_warning": issues[-1] if issues else ""}
+
 
 ingestion_service = IngestionService()

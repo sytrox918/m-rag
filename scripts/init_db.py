@@ -1,21 +1,9 @@
 import sys
-import os
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from pathlib import Path
 
-from sqlalchemy import text
-from storage.postgres import Base, engine
-
-def init_db():
-    print("Initializing Database...")
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-            conn.commit()
-            print("Enabled pgvector extension.")
-        Base.metadata.create_all(bind=engine)
-        print("Database schema created successfully.")
-    except Exception as e:
-        print(f"Error initializing database: {e}")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from storage.postgres import initialize
 
 if __name__ == "__main__":
-    init_db()
+    initialize()
+    print("Library initialized.")
