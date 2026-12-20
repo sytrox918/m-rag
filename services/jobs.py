@@ -36,9 +36,13 @@ class Paused(Exception):
     pass
 
 
+from services import workspaces
+from contextvars import copy_context
+
+
 class Jobs:
     def __init__(self):
-        self.root = Path(settings.DATA_DIR) / "jobs" / settings.DATABASE_BACKEND
+        self.root = workspaces.data_dir() / "jobs" / ("sqlite" if workspaces.active.get() else settings.DATABASE_BACKEND)
         self.root.mkdir(parents=True, exist_ok=True)
         self.lock = FileLock(self.root / "queue.lock")
         self.thread = None
@@ -47,7 +51,7 @@ class Jobs:
         with self.lock:
             if not self.thread or not self.thread.is_alive():
                 initialize()
-                self.thread = threading.Thread(target=self.loop, daemon=True, name="library-worker")
+                self.thread = threading.Thread(target=copy_context().run, args=(self.loop,), daemon=True, name="library-worker")
                 self.thread.start()
 
     def _write(self, job):
@@ -125,7 +129,7 @@ class Jobs:
     def loop(self):
         while True:
             try:
-                with FileLock(self.root / "worker.lock", timeout=0):
+                with FileLock(Path(settings.DATA_DIR) / "worker.lock", timeout=0):
                     self.run_one()
             except Timeout:
                 pass
@@ -178,4 +182,18 @@ class Jobs:
                     self._write({**current, "status": "failed", "error": str(exc)[:500]})
 
 
-jobs = Jobs()
+class WorkspaceJobs:
+    def __init__(self):
+        self.instances = {}
+        self.registry_lock = threading.Lock()
+
+    def __getattr__(self, name):
+        key = workspaces.data_dir().resolve()
+        with self.registry_lock:
+            if key not in self.instances:
+                self.instances[key] = Jobs()
+            instance = self.instances[key]
+        return getattr(instance, name)
+
+
+jobs = WorkspaceJobs()

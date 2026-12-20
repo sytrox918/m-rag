@@ -7,7 +7,7 @@ from study.schemas import Turn
 INPUTS = {"checkpoint": "answer", "listening": "question", "final_questions": "question",
           "ended": "nothing", "preparing": "nothing"}
 RESUME_FIELDS = ("phase", "refs", "speech", "cursor", "pending", "attempts", "resume",
-                 "segments", "repeat", "recent", "topic", "offset")
+                 "segments", "repeat", "recent", "topic", "offset", "adaptive_checkpoint", "last_checkpoint_answer")
 
 
 def remember(state):
@@ -125,6 +125,9 @@ def advance(state):
         return
     samples, _ = lesson_steps(state)
     if state["phase"] == "explaining":
+        from study.coach import record
+        for source in state["refs"]:
+            record(state, source, "taught")
         state["offset"] += state["segments"]
         ref = state["refs"][-1]
         state.update(cursor=ref["slide"] - 1, pending=assessment.exercise(ref), attempts=0)
@@ -137,13 +140,27 @@ def advance(state):
 
 
 def respond(state, text):
+    if repair := state.get("adaptive_checkpoint"):
+        from study import coach
+        draft = dict(activity=repair, goal="", scope={d:[None,None] for d in state["document_ids"]}, events=[])
+        coach.advance(draft,"teach",text)
+        explanation = draft["activity"]["explanation"]
+        coach.advance(draft,"ask")
+        fresh = draft["activity"]["exercise"]
+        state.update(pending=fresh, attempts=0)
+        state.pop("adaptive_checkpoint")
+        show(state,"checkpoint",explanation+"\n\n"+fresh["question"],fresh["source"])
+        return
     q = state["pending"]
     correct, _ = assessment.grade(q, text)
+    from study.coach import record
+    record(state, q["source"], "correct" if correct else "missed")
     if not correct:
         if state["topic"] not in state["weak"]:
             state["weak"].append(state["topic"])
         if not state["attempts"]:
             state["attempts"] = 1
+            state["last_checkpoint_answer"] = text
             show(state, "checkpoint", f"Try again. {q['hint']} {q['question']}", q["source"])
             return
     message = "Correct!" if correct else "The answer is " + q["answer"] + "."

@@ -2,11 +2,12 @@ from pathlib import Path
 from uuid import uuid4, uuid5, NAMESPACE_URL
 
 from config.settings import settings
+from services import workspaces
 from ingestion.common.content_units import ContentUnit, ParsedAsset, ParsedDocument
 
 
 def asset_path(doc_id, position):
-    root = Path(settings.ASSETS_DIR)
+    root = workspaces.assets_dir()
     root.mkdir(parents=True, exist_ok=True)
     # Retries overwrite only the same unpublished asset.
     return root / (uuid5(NAMESPACE_URL, f"{doc_id}/{position}").hex + ".jpg")

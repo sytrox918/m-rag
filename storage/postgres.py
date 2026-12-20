@@ -9,6 +9,13 @@ from config.settings import settings
 
 Base = declarative_base()
 
+class StudyPlan(Base):
+    __tablename__ = "study_plan"
+    id = Column(Integer, primary_key=True)
+    revision = Column(Integer, nullable=False)
+    data = Column(JSON, nullable=False)
+
+
 class StudySession(Base):
     __tablename__ = "study_sessions"
     id = Column(String, primary_key=True)
@@ -95,7 +102,26 @@ if engine.dialect.name == "sqlite":
         connection.execute("PRAGMA foreign_keys=ON")
 
 
+from functools import lru_cache
+from services import workspaces
+
+
+@lru_cache(maxsize=128)
+def workspace_engine(folder):
+    scoped = create_engine("sqlite:///" + folder.resolve().as_posix() + "/library.db", pool_pre_ping=True)
+    def configure(connection, _):
+        connection.execute("PRAGMA busy_timeout=30000")
+        connection.execute("PRAGMA foreign_keys=ON")
+    event.listen(scoped, "connect", configure)
+    return scoped
+
+
+def current_engine():
+    return workspace_engine(workspaces.data_dir()) if workspaces.active.get() else engine
+
+
 def initialize():
+    engine = current_engine()
     with engine.begin() as conn:
         if engine.dialect.name == "sqlite":
             conn.exec_driver_sql("PRAGMA journal_mode=WAL")
@@ -112,7 +138,15 @@ def initialize():
                 BEGIN DELETE FROM passages WHERE id=old.id; END""")
 
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+class SessionFactory:
+    def __call__(self):
+        return sessionmaker(autoflush=False, bind=current_engine())()
+
+    def begin(self):
+        return sessionmaker(autoflush=False, bind=current_engine()).begin()
+
+
+SessionLocal = SessionFactory()
 
 def get_db():
     db = SessionLocal()

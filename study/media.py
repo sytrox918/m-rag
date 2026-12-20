@@ -56,7 +56,7 @@ def office_export(source, target):
             raise OSError("Presentation export requires LibreOffice or PowerPoint")
 
 
-def enqueue(files):
+def enqueue(files, detailed=False):
     allowed = {"pdf": "pdf", "ppt": "pptx", "pptx": "pptx",
                **dict.fromkeys(["mp4", "mov", "webm", "mkv", "wav", "mp3", "m4a", "avi"], "video")}
     if not 1 <= len(files) <= 32:
@@ -81,9 +81,9 @@ def enqueue(files):
                 except (OSError, subprocess.SubprocessError) as exc:
                     raise HTTPException(422, "Export the legacy deck to PPTX or install LibreOffice.") from exc
                 with target.open("rb") as data:
-                    results.append(jobs.submit("pptx", name, data, detailed=False))
+                    results.append(jobs.submit("pptx", name, data, detailed=detailed))
         else:
-            results.append(jobs.submit(allowed[suffix], name, file.file, detailed=False))
+            results.append(jobs.submit(allowed[suffix], name, file.file, detailed=detailed))
     return results
 
 

@@ -1,6 +1,6 @@
 # Folio · M-RAG
 
-A local study library for PDFs, PowerPoint decks and recordings. Search by keyword, ask questions with citations, compare pages, generate learning paths and practice with fill-in-the-blank cards. Streamlit and FastAPI share one job queue and index.
+A local study library for PDFs, PowerPoint decks and recordings. Search by keyword, ask questions with citations, compare pages, generate learning paths and practice with fill-in-the-blank cards. Each study session has its own library, import queue, search index, lessons, conversations and Studio progress.
 
 ## Run on this Windows laptop
 
@@ -10,15 +10,19 @@ From the repository root, start Ollama and check that `ollama list` includes `qw
 .\.venv\Scripts\python.exe -B -m streamlit run app.py
 ```
 
-Alternatively run `.\run.ps1`. Streamlit listens on the loopback interface. Open **Library** and add a PDF, PPTX, MP4, MKV, MOV, WebM, WAV or MP3. The Video URL option downloads a supported public recording using yt-dlp and requires network access.
+Alternatively run `.\run.ps1`. Streamlit listens on the loopback interface. Choose **Create study session**, enter a name, then open **Library** and add a PDF, PPTX, MP4, MKV, MOV, WebM, WAV or MP3. The Video URL option downloads a supported public recording using yt-dlp and requires network access.
 
 **For large files use Local path.** Browser uploads are capped at 200 MB. Local paths stream in 1 MiB blocks to a durable copy. Keep enough disk space for that copy, extracted images, the local index and temporary checkpoints. The source stays available for previews after indexing. Use the laptop's local filesystem for the job directory.
 
 - Leave topic extraction off for a fast first pass. Choose **Enrich** later to add topic labels, refresh vectors and retry missing descriptions. Detailed mode makes a local model request per passage.
 - **Pause** takes effect at a checkpoint. **Resume** continues unfinished work. Keep a workspace or API process running for the worker. If the process exits, reopening the app restarts interrupted work. Duplicate file bytes reuse the same import. YouTube watch, short and share links for the same video reuse one import.
 - **Reader** browses twelve passages at a time. Keyword search shows up to sixty matches. Practice cards hide terms in verbatim sentences. Download a full Markdown reading or a WebVTT transcript from the Reader. Transcript cues use approximate 15-second windows. A PDF page or short recording excerpt is decoded only when requested.
-- **Tutor** supports a single source or the whole library. Try “Compare pages 5 and 12”, “What is shown in the chart on slide 7?” or “What is discussed at 12:30?”. Select a single source for precise location queries. Use Save notes to export the active conversation before leaving the session.
+- **Tutor** supports a single source or the whole library. Try “Compare pages 5 and 12”, “What is shown in the chart on slide 7?” or “What is discussed at 12:30?”. Select a single source for precise location queries. Tutor conversations are saved in the session. Use Save notes to export a conversation.
 - **Learning paths** uses extracted metadata. These relationships are suggestions. Review original sources before relying on them.
+
+Use **Switch or create session** to move between courses. Each session has a bookmarkable URL and can be open in its own tab. **Previous library** contains materials imported before this change. New sessions use SQLite and store their data under the configured data directory. This is a local workspace selector for one laptop user.
+
+For API access, create a workspace with `POST /api/workspaces` and a JSON body such as `{"name":"Physics"}`. Pass its returned ID in the `X-Study-Session` header for uploads, jobs, search, graph and guided lesson requests. Requests without the header and existing CLI commands use the previous library.
 
 ## Import from a terminal
 
@@ -110,5 +114,5 @@ The unittest command runs isolated regressions. The other checks use local model
 - Audio is transcribed in minute-sized windows. Citation offsets are approximate. Frames are sampled every 15 seconds and similar frames skipped. Fast changes and words spanning window boundaries can be missed. The tiny Whisper model prioritizes memory usage.
 - Generated passages, visual readings and self-verification are fallible. The same local model generates and checks answers. Inspect citations for important conclusions.
 - SQLite uses a streaming cosine scan and FTS5. Large collections can benefit from PostgreSQL with HNSW. Search quality depends on the model language and source quality.
-- A paused or failed job retains its original copy and checkpoint files. Job state and conversations are local. Streamlit chat ends with the browser session. Guided study sessions persist in the database until deleted.
+- A paused or failed job retains its original copy and checkpoint files. Job state and conversations are local. Streamlit tutor conversations persist in the study session. Guided study sessions persist in the database until deleted.
 - The original architecture report is historical. See ARCHITECTURE.md for the current implementation.

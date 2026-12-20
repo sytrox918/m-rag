@@ -7,11 +7,11 @@ from urllib.parse import urlsplit
 
 import streamlit as st
 from config.settings import settings
+from services import workspaces
 from services.jobs import jobs
 from services import exports, library_service, previews
 
 st.set_page_config(page_title="Folio · M-RAG", page_icon="📚", layout="wide")
-jobs.start()
 st.markdown("""<style>
 .block-container { max-width: 1080px; padding-top: 3rem; }
 h1,h2 { font-family: Georgia,serif !important; letter-spacing: -.035em; }
@@ -21,14 +21,44 @@ h1 { font-size: clamp(2.1rem,4vw,3.1rem) !important; }
 [data-testid="stProgress"] { font-variant-numeric:tabular-nums; }
 </style>""", unsafe_allow_html=True)
 
+def open_workspace(key):
+    st.session_state.clear()
+    st.session_state.workspace_id = key
+    st.query_params["session"] = key
+    st.rerun()
+
+
+available = workspaces.choices()
+if (Path(settings.DATA_DIR) / "library.db").exists() or settings.DATABASE_BACKEND == "postgres":
+    available["previous"] = "Previous library"
+key = st.session_state.get("workspace_id", st.query_params.get("session"))
+if key not in available:
+    st.title("Study sessions")
+    st.write("Create a session for a course or project. Its materials, conversations, and practice stay together.")
+    with st.form("new_workspace"):
+        name = st.text_input("Session name", placeholder="e.g. Physics midterm", max_chars=100)
+        if st.form_submit_button("Create study session", type="primary"):
+            if name.strip():
+                open_workspace(workspaces.create(name))
+            st.info("Enter a session name.")
+    if available:
+        selected = st.selectbox("Resume a session", list(available), format_func=available.get)
+        if st.button("Open study session"):
+            open_workspace(selected)
+    st.stop()
+
+st.session_state.workspace_id = key
+workspaces.active.set(None if key == "previous" else key)
+jobs.start()
 with st.sidebar:
-    st.title("Folio")
-    st.caption("M-RAG  /  Local study workspace")
-    section = st.radio("Workspace", ["Library", "Reader", "Tutor", "Guided lessons", "Concept studio", "Learning paths"],
-                       label_visibility="collapsed")
-    st.divider()
-    st.caption(f"Local inference · {settings.OLLAMA_MODEL}")
-    st.caption(f"Index · {settings.DATABASE_BACKEND} / MiniLM")
+    st.title(available[key])
+    if st.button("Switch or create session"):
+        st.session_state.clear()
+        st.query_params.clear()
+        st.rerun()
+    section = st.radio("Study tools", ["Library", "Study planner", "Reader", "Tutor", "Guided lessons", "Concept studio", "Learning paths"],
+                       key="section")
+    st.caption(f"Local inference / {settings.OLLAMA_MODEL}")
 
 
 @st.fragment(run_every="10s")
@@ -47,6 +77,7 @@ with st.sidebar:
 
 @st.fragment(run_every="4s")
 def queue():
+    workspaces.active.set(None if key == "previous" else key)
     records = jobs.list()
     if not records:
         st.info("Your library is empty. Import a source to start studying.")
@@ -86,14 +117,17 @@ def queue():
 
 
 def library():
-    st.title("Your library")
+    from fastapi import HTTPException
+    from types import SimpleNamespace
+    from study.media import enqueue
+    st.title("Session materials")
     st.write("Collect readings, slide decks and recordings. Ask questions across them or focus on one.")
     with st.container(border=True):
         method = st.segmented_control("Add a source", ["Upload", "Local path", "Video URL"],
                                       default="Upload", required=True)
         if method == "Upload":
             source = st.file_uploader("Files up to 200 MB · use Local path for larger recordings",
-                                      type=["pdf", "pptx", "mp4", "webm", "mkv", "mov", "mp3", "wav"])
+                                      type=["pdf", "ppt", "pptx", "mp4", "webm", "mkv", "mov", "mp3", "wav", "m4a", "avi"], accept_multiple_files=True)
         else:
             source = st.text_input("Absolute path on this laptop" if method == "Local path"
                                    else "Public video URL")
@@ -101,26 +135,40 @@ def library():
                                help="Adds a local model call per passage. Enable for learning paths.")
         if st.button("Add to library", type="primary", disabled=not source):
             try:
-                if method == "Video URL":
+                if method == "Upload":
+                    for uploaded in source:
+                        uploaded.seek(0)
+                        job, = enqueue([SimpleNamespace(filename=uploaded.name, file=uploaded)], detailed=detailed)
+                        st.success(f"{job['name']} / {job['status']}")
+                elif method == "Video URL":
                     url = urlsplit(source)
                     if url.scheme not in ("http", "https") or not url.hostname:
                         raise ValueError("Enter an HTTP or HTTPS video URL.")
                     job = jobs.submit("video", url.hostname, url=source, detailed=detailed)
                 else:
-                    path = Path(source.strip().strip('"')) if method == "Local path" else Path(source.name)
-                    suffix = path.suffix.lower().lstrip(".")
-                    if suffix not in ("pdf", "pptx", "mp4", "webm", "mkv", "mov", "mp3", "wav"):
-                        raise ValueError("Choose a PDF, PPTX, recording or audio file.")
-                    kind = suffix if suffix in ("pdf", "pptx") else "video"
-                    if method == "Local path":
-                        with path.open("rb") as stream:
-                            job = jobs.submit(kind, path.name, stream, detailed=detailed)
-                    else:
-                        source.seek(0)
-                        job = jobs.submit(kind, path.name, source, detailed=detailed)
-                st.success(f"{job['name']} · {job['status']}")
-            except (OSError, ValueError) as exc:
+                    path = Path(source.strip().strip('"'))
+                    with path.open("rb") as stream:
+                        job, = enqueue([SimpleNamespace(filename=path.name, file=stream)], detailed=detailed)
+                if method != "Upload":
+                    st.success(f"{job['name']} / {job['status']}")
+            except (OSError, ValueError, HTTPException) as exc:
                 st.error(str(exc))
+    docs = library_service.library()
+    if docs:
+        from study import store
+        lessons = store.sessions()
+        unfinished = next((item for item in lessons if item["phase"] != "ended"
+                           and all(doc in docs for doc in item["document_ids"])), None)
+        next_lesson = unfinished or next(iter(lessons), None)
+        title = ("Resume lesson" if unfinished else "Review completed lesson") if next_lesson else "Plan a lesson"
+        st.subheader("Study these materials")
+        st.button("Plan coverage and daily review", on_click=st.session_state.update, args=({"section": "Study planner"},))
+        lesson_col, tutor_col, map_col = st.columns(3)
+        lesson_col.button(title, on_click=st.session_state.update,
+                          args=({"section": "Guided lessons", "open_lesson":
+                                 next_lesson["session_id"] if next_lesson else None},))
+        tutor_col.button("Ask a question", on_click=st.session_state.update, args=({"section": "Tutor"},))
+        map_col.button("Map concepts", on_click=st.session_state.update, args=({"section": "Concept studio"},))
     st.subheader("Imports")
     queue()
 
@@ -165,9 +213,15 @@ def sources(result, message_id):
                     f"source_{message_id}_{item['content_unit_id']}")
             for asset in item["asset_ids"] or []:
                 for suffix in (".jpg", ".png"):
-                    path = Path(settings.ASSETS_DIR) / (asset + suffix)
+                    path = workspaces.assets_dir() / (asset + suffix)
                     if path.exists():
                         st.image(str(path))
+
+
+def scoped_export(export, doc_id):
+    from contextvars import copy_context
+    ctx = copy_context()
+    return lambda: ctx.copy().run(export, doc_id)
 
 
 def reader():
@@ -190,10 +244,10 @@ def reader():
         st.info("No passages match. Try a different keyword.")
         return
     if units[0].source_type == "video":
-        st.download_button("Download full transcript", lambda: exports.transcript(doc_id),
+        st.download_button("Download full transcript", scoped_export(exports.transcript, doc_id),
                            file_name="transcript.vtt", mime="text/vtt", on_click="ignore")
     else:
-        st.download_button("Download reading", lambda: exports.text_export(doc_id),
+        st.download_button("Download reading", scoped_export(exports.text_export, doc_id),
                            file_name="reading.md", mime="text/markdown", on_click="ignore")
     prev, counter, after = st.columns([1, 3, 1])
     if prev.button("Previous", disabled=page == 0):
@@ -226,7 +280,7 @@ def reader():
                 if st.toggle("Show images", key=f"images_{unit.id}"):
                     for asset in unit.asset_ids:
                         for suffix in (".jpg", ".png"):
-                            path = Path(settings.ASSETS_DIR) / (asset + suffix)
+                            path = workspaces.assets_dir() / (asset + suffix)
                             if path.is_file():
                                 st.image(str(path))
 
@@ -239,17 +293,19 @@ def tutor():
         st.info("Finish an import in Library before asking your first question.")
         return
     doc_id = st.selectbox("Search scope", [None, *docs], format_func=lambda k: docs.get(k, "All sources"))
-    sessions = st.session_state.setdefault("sessions", {})
-    threads = sessions.setdefault(doc_id, {"General": []})
+    threads = workspaces.conversations(doc_id)
     with st.sidebar:
-        name = st.text_input("New study session")
+        name = st.text_input("New conversation")
         active_key = f"selected_{doc_id}"
-        if st.button("Create session", disabled=not name.strip()):
-            threads.setdefault(name.strip(), [])
+        if st.button("Create conversation", disabled=not name.strip()):
+            if name.strip() not in threads:
+                workspaces.update_conversation(doc_id, name.strip(), [], create_only=True)
+                threads[name.strip()] = []
             st.session_state[active_key] = name.strip()
         selected = st.radio("Conversations", list(threads), key=active_key)
         history = threads[selected]
         if st.button("Clear conversation"):
+            workspaces.update_conversation(doc_id, selected, [])
             history.clear()
         st.download_button("Save notes", lambda: exports.notes(history),
                            file_name="study-notes.md", mime="text/markdown", disabled=not history)
@@ -265,8 +321,8 @@ def tutor():
             try:
                 result = answer_service.answer_question(prompt, history[-4:], doc_id)
                 result.pop("evidence_docs", None)
-                history.extend([dict(role="user", content=prompt),
-                                dict(role="assistant", content=result["answer"], result=result)])
+                workspaces.update_conversation(doc_id, selected, [dict(role="user", content=prompt),
+                                dict(role="assistant", content=result["answer"], result=result)], append=True)
                 st.rerun()
             except Exception as exc:
                 st.error(f"Could not answer. {exc}")
@@ -310,41 +366,45 @@ def guided_lessons():
         st.info("Import and finish indexing a source in Library first.")
         return
 
-    labels = {row["session_id"]: f"{row['environment'].replace('_', ' ').title()} · {row['completed']}/{row['topics']} topics · {row['phase']}" for row in saved}
-    options = [None, *labels]
-    active = st.session_state.get("guided_active")
-    selected = st.selectbox("Saved lesson", options,
-                            index=options.index(active) if active in labels else 0,
+    labels = {row["session_id"]: f"{docs.get(row['document_ids'][0], 'Lesson')} / "
+              f"{row['completed']}/{row['topics']} topics / {row['created_at']:%b %d %H:%M} / {row['session_id'][:5]}"
+              for row in saved}
+    pending = st.session_state.pop("open_lesson", None)
+    if pending in labels:
+        st.session_state.lesson_picker = pending
+    selected = st.selectbox("Saved lesson", [None, *labels], key="lesson_picker",
                             format_func=lambda key: "Start a new lesson" if key is None else labels[key])
     if selected is not None:
         state = store.read(selected)
+        if state["phase"] == "preparing":
+            if not all(doc_id in docs for doc_id in state["document_ids"]):
+                st.info("Your lesson will be available once its materials finish indexing.")
+                return
+            try:
+                with st.spinner("Preparing your lesson outline?"), store.edit(selected, state["revision"]) as current:
+                    material.plan(current)
+                state = store.read(selected)
+            except Exception as exc:
+                st.error(f"Could not prepare the lesson. {exc}")
+                if st.button("Retry planning"):
+                    st.rerun()
+                return
         lesson = teacher.turn(state)
     else:
         with st.container(border=True):
             picked = st.multiselect("Course materials, in teaching order", list(docs),
-                                    format_func=docs.get, max_selections=32)
+                                    default=list(docs)[:32], format_func=docs.get, max_selections=32)
             environment = st.radio("Teaching style", ["study_room", "lecture_hall", "cafe"],
                                     format_func=lambda value: value.replace("_", " ").title(), horizontal=True)
             if st.button("Plan lesson", type="primary", disabled=not picked):
                 try:
-                    with st.spinner("Building a lesson outline from your sources…"):
-                        state = store.create(picked, environment)
-                        material.plan(state)
-                        # Persist the completed plan. store.create() only saves
-                        # the initial preparing snapshot, so otherwise reruns
-                        # return to the empty lesson picker.
-                        with store.edit(state["session_id"], state["revision"]) as saved_state:
-                            saved_state.update({key: state[key] for key in
-                                                ("sources", "outline", "phase", "speech", "refs")})
-                        state = store.read(state["session_id"])
-                        lesson = teacher.turn(state)
-                        st.session_state.guided_active = lesson.session_id
-                        st.rerun()
+                    state = store.create(picked, environment)
+                    st.session_state.open_lesson = state["session_id"]
+                    st.rerun()
                 except Exception as exc:
                     st.error(f"Could not plan this lesson. {exc}")
         return
 
-    st.session_state.guided_active = selected
     if lesson.outline:
         st.progress(lesson.lecture_progress, text=f"{len(lesson.completed_topics)} of {len(lesson.outline)} topics complete")
         with st.expander("Lesson outline", expanded=True):
@@ -420,6 +480,22 @@ def guided_lessons():
             except Exception as exc:
                 st.warning(f"Could not transcribe recording. {exc}")
     if lesson.awaiting == "answer":
+        if state.get("attempts") and not state.get("adaptive_checkpoint") and st.button("Teach this another way"):
+            from study import coach
+            try:
+                with st.spinner("Finding a different way to teach this passage…"):
+                    with store.edit(selected, lesson.revision) as current:
+                        q = current["pending"]
+                        source = q["source"]
+                        text = next(material.passages([source]))[1][:2200]
+                        repair = dict(ref=source, text=text, exercise=q, last_answer=current.get("last_checkpoint_answer",""),
+                                      stage="diagnose", asked=[q["question"]])
+                        repair = coach.diagnose({"activity":repair})["activity"]
+                        current["adaptive_checkpoint"] = repair
+                        current["speech"] = [repair["probe"]["question"]]
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not prepare a diagnostic. {exc}")
         answer = st.text_input("Your answer", key=f"checkpoint_{selected}_{lesson.revision}")
         if st.button("Submit answer", disabled=not answer.strip()):
             event_type = StudentText(type="answer", text=answer, revision=lesson.revision)
@@ -485,12 +561,12 @@ def guided_lessons():
 
     if st.button("Delete saved lesson", type="secondary"):
         store.remove(selected)
-        st.session_state.pop("guided_active", None)
         st.rerun()
 
 
 from study.studio_ui import studio
+from study.coach_ui import planner
 
 
-{"Concept studio": studio, "Library": library, "Reader": reader, "Tutor": tutor, "Guided lessons": guided_lessons,
+{"Study planner": planner, "Concept studio": studio, "Library": library, "Reader": reader, "Tutor": tutor, "Guided lessons": guided_lessons,
  "Learning paths": learning}[section]()

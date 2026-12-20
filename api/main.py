@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, HttpUrl
 from api.study import router as study_router
 from config.settings import settings
 from services.jobs import jobs
+from services import workspaces
+from starlette.concurrency import run_in_threadpool
 from services.ollama_service import InferenceError
 
 
@@ -24,9 +26,40 @@ app = FastAPI(title="M-RAG · Local library", lifespan=lifespan)
 origins = [value.strip() for value in settings.STUDY_CLIENT_ORIGINS.split(",") if value.strip()]
 if origins:
     app.add_middleware(CORSMiddleware, allow_origins=origins,
-                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Range"],
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Range", "X-Study-Session"],
                        expose_headers=["Content-Range", "Accept-Ranges"])
 app.include_router(study_router)
+
+
+@app.middleware("http")
+async def select_study_workspace(request, call_next):
+    key = request.headers.get("X-Study-Session")
+    if key is not None and key not in workspaces.choices():
+        return JSONResponse({"detail": "Unknown study session"}, status_code=404)
+    token = workspaces.active.set(key)
+    try:
+        if key:
+            await run_in_threadpool(jobs.start)
+        return await call_next(request)
+    finally:
+        workspaces.active.reset(token)
+
+
+class WorkspaceName(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+@app.get("/api/workspaces")
+def list_workspaces():
+    return workspaces.choices()
+
+
+@app.post("/api/workspaces", status_code=201)
+def new_workspace(body: WorkspaceName):
+    try:
+        return {"id": workspaces.create(body.name), "name": body.name.strip()}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @app.exception_handler(InferenceError)

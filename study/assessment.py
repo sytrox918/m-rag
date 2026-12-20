@@ -177,10 +177,14 @@ def submit(state, submission):
         review.append({k: v for k, v in q.items() if k not in ("hint", "answer")} |
                       dict(chosen_index=answer if choice else None, correct_index=index, correct=correct,
                            answer_text=None if choice else answer, expected_answer=q["answer"], feedback=feedback))
+    from study.coach import record
+    for item, response in zip(review, submission.answers):
+        if response is not None:
+            record(state, item["source"], "correct" if item["correct"] else "missed")
     score = sum(r["correct"] for r in review)
     result = dict(session_id=state["session_id"], attempt=quiz["attempt"], score=score, total=len(review),
                   review=review, topics_to_improve=[state["outline"][i] for i in sorted(missed)],
                   feedback="All correct." if not missed else "Review the missed topics before trying again.")
     quiz["result"] = result
-    state["history"].append(result)
+    state["history"].append(dict(result, coverage_recorded=True))
     return result

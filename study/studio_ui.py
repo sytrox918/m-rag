@@ -1,4 +1,5 @@
-﻿"""Streamlit workspace for prerequisite maps and diagnostic practice."""
+"""Streamlit workspace for prerequisite maps and diagnostic practice."""
+import sqlite3
 import time
 from uuid import uuid4
 from pathlib import Path
@@ -105,7 +106,14 @@ def countdown(deadline):
 
 def render():
     st.title("Concept studio")
+    from services import workspaces
     profile_names=engine.profiles()
+    if not profile_names and workspaces.active.get():
+        try:
+            engine.create("My progress","Everyday life")
+        except sqlite3.IntegrityError:
+            pass
+        profile_names=engine.profiles()
     new_profile=st.session_state.pop("open_studio_profile",None)
     if new_profile in profile_names:
         st.session_state.studio_profile=new_profile
@@ -171,6 +179,14 @@ def render():
         st.session_state[selection]=clicked
         st.session_state[selection+"_click"]=clicked
     nodes=s["nodes"]
+    unlocked = [k for k,n in nodes.items() if all(nodes[parent]["mastery"] >= .75 for parent in n["parents"])]
+    weak = [e["trace"][-1] for e in reversed(s["history"]) if e.get("trace")]
+    target = next((k for k in weak if k in unlocked and nodes[k]["mastery"] < .75), None)
+    if target is None and unlocked:
+        target = min(unlocked, key=lambda k: nodes[k]["mastery"])
+    if target and nodes[target]["mastery"] < .75:
+        st.button("Review next: " + nodes[target]["title"], on_click=st.session_state.update,
+                  args=({selection: target},), help="Prioritizes a traced prerequisite, then the lowest estimated mastery.")
     key=st.selectbox("Inspect concept",nodes.keys(),format_func=lambda k:nodes[k]["title"],key=selection)
     n=nodes[key]
     detail,practice,chat,history=st.tabs(["Concept","Diagnostic","Socratic tutor","Progress"])

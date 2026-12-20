@@ -1,4 +1,4 @@
-﻿"""Local profiles, prerequisite graphs and two-tier diagnostics for Folio Studio."""
+"""Local profiles, prerequisite graphs and two-tier diagnostics for Folio Studio."""
 import json
 import random
 import re
@@ -11,6 +11,7 @@ import networkx as nx
 from pydantic import BaseModel, Field
 
 from config.settings import settings
+from services import workspaces
 from services.ollama_service import ollama
 from study import material
 from study.assessment import grade
@@ -19,7 +20,7 @@ from study.studio_bkt import bkt_engine
 
 @contextmanager
 def connect():
-    db = sqlite3.connect(Path(settings.DATA_DIR) / "studio.sqlite3", timeout=10)
+    db = sqlite3.connect(workspaces.data_dir() / "studio.sqlite3", timeout=10)
     try:
         with db:
             db.execute("CREATE TABLE IF NOT EXISTS profiles(name TEXT PRIMARY KEY, revision INTEGER, data TEXT)")

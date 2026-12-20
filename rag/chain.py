@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from config.settings import settings
+from services import workspaces
 from rag.prompts import ANSWER_PROMPT, STANDALONE_QUERY_PROMPT
 from rag.schemas import Answer, Query
 from rag.retriever import HybridRetriever
@@ -21,9 +22,9 @@ def assemble_evidence(query, docs):
         meta = doc.metadata
         value = doc.page_content.strip()
         if visual and meta.get("asset_ids"):
-            path = next((Path(settings.ASSETS_DIR) / (aid + ext)
+            path = next((workspaces.assets_dir() / (aid + ext)
                          for aid in meta["asset_ids"] for ext in (".jpg", ".png")
-                         if (Path(settings.ASSETS_DIR) / (aid + ext)).is_file()), None)
+                         if (workspaces.assets_dir() / (aid + ext)).is_file()), None)
             if path:
                 observation = ollama.generate(
                     "Describe visible evidence relevant to the following question. Report exact labels "

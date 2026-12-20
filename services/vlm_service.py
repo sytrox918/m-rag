@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 from config.settings import settings
+from services import workspaces
 from services.ollama_service import ollama
 
 
@@ -13,7 +14,7 @@ class Description(BaseModel):
 
 class VLMService:
     def describe_image(self, image_path):
-        cache = Path(settings.DATA_DIR) / "vision"
+        cache = workspaces.data_dir() / "vision"
         cache.mkdir(exist_ok=True, parents=True)
         digest = hashlib.sha256(("v2:" + settings.OLLAMA_MODEL).encode())
         with open(image_path, "rb") as stream:

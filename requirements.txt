@@ -27,3 +27,4 @@ numpy
 httpx
 huggingface-hub
 pywin32; sys_platform == "win32"
+langgraph>=1.2,<2
