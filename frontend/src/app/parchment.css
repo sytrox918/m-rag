@@ -1,0 +1,422 @@
+﻿main:has(.cartography) {
+  padding: 18px 2.6vw 0;
+  max-width: 1750px;
+}
+.mapbar.wood {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 19px;
+  margin-bottom: 17px;
+}
+.mapbar h1 {
+  font-size: 27px;
+  flex: 1;
+  color: #ffe2a4;
+}
+.finder {
+  position: relative;
+  width: 25%;
+}
+.finder > svg,
+.finder > .plain {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.finder > .plain {
+  left: auto;
+  right: 0;
+}
+.finder input:not([type="checkbox"]) {
+  padding-inline: 36px;
+}
+.results {
+  position: absolute;
+  inset: calc(100% + 9px) 0 auto;
+  padding: 10px;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.results button {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.mapbar select {
+  width: 19%;
+}
+.close-map {
+  background: linear-gradient(#9b4131, #67211e);
+  color: #ffedc8;
+}
+.close-map:hover {
+  background: #963d2d;
+}
+.atlas-sheet {
+  --height: clamp(540px, calc(100dvh - 230px), 940px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 365px);
+  gap: 20px;
+  animation: unfold 0.5s ease-out;
+}
+@keyframes unfold {
+  from {
+    transform: perspective(1100px) rotateX(-9deg) scaleY(0.8);
+    opacity: 0.25;
+  }
+}
+.grounds {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: var(--height);
+  padding: 30px 3%;
+  background: #f7dda8 url(/grounds.webp) center/100% 100%;
+  color: #49290f;
+  box-shadow:
+    0 0 0 2px #704625,
+    3px 5px #edd09d,
+    4px 7px #593319,
+    -4px 8px #b88952,
+    0 14px 24px #180b06aa;
+}
+.grounds:only-child {
+  grid-column: 1/-1;
+}
+.grounds h2 {
+  text-align: center;
+  font-size: clamp(20px, 2.1vw, 32px);
+  font-style: italic;
+  text-shadow:
+    0 1px #fff7d6,
+    0 0 8px #ffedc0;
+}
+.grounds .react-flow {
+  color-scheme: light;
+  --xy-background-color: transparent;
+}
+.grounds .legend {
+  justify-self: center;
+  background: #fff0cacf;
+  border: 1px solid #ba8949;
+  border-radius: 4px;
+  padding: 7px 14px;
+  box-shadow: 0 2px 4px #61260833;
+}
+.grounds .react-flow__controls {
+  background: #fff0cb;
+  border: 1px solid #895123;
+  left: auto;
+  right: 12px;
+  bottom: 0;
+}
+.grounds .react-flow__controls-button {
+  min-height: 30px;
+  width: 31px;
+  background: transparent;
+  color: #5f3415;
+  border-radius: 0;
+  padding: 6px;
+}
+.grounds .react-flow__controls-button:hover {
+  background: #edcc8c;
+}
+.stamp,
+.stamp[aria-pressed],
+.stamp:hover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  width: 164px;
+  padding: 0;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: #321907;
+  box-shadow: none;
+}
+.stamp .react-flow__handle {
+  pointer-events: none;
+  top: 32px;
+  left: 82px;
+  right: auto;
+  transform: translate(-50%, -50%);
+  width: 1px;
+  height: 1px;
+  min-width: 1px;
+  min-height: 1px;
+}
+.grounds .react-flow__node .stamp {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.imprint {
+  display: grid;
+  place-items: center;
+  border-radius: 44% 53% 49% 46% / 50% 44% 52% 48%;
+  width: 64px;
+  height: 64px;
+  border: 2px solid #56220a70;
+  box-shadow:
+    0 3px 0 #602e17aa,
+    1px 5px 6px #39190561,
+    inset 1px 3px 4px #ffedb699,
+    inset -3px -4px 5px #190a0388;
+  transition: transform 0.2s;
+}
+.imprint svg {
+  width: 50px;
+  height: 50px;
+  padding: 9px;
+  border: 3px double;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 2px 4px #230900a3,
+    0 1px 1px #fff8;
+  stroke-width: 1.65;
+  filter: drop-shadow(0 1px 1px #45210455);
+}
+.imprint.locked {
+  background: #dec498;
+  color: #806243;
+}
+.imprint.learning {
+  background: #c07a17;
+  color: #ffe3a0;
+}
+.imprint.master {
+  background: #20704b;
+  color: #c5efaf;
+}
+.imprint.miss {
+  color: #ffdf93;
+  filter: drop-shadow(0 0 7px #dc392d);
+}
+.imprint.current {
+  color: #dceeff;
+}
+.chosen .imprint {
+  outline: 2px dashed #6c3718;
+  outline-offset: 4px;
+}
+.stamp:hover .imprint {
+  transform: rotate(-7deg) scale(1.08);
+}
+.inscription {
+  font: 650 18px/1.12 var(--font-serif);
+  padding: 5px 7px 3px;
+  max-width: 100%;
+  background: #fce6bde6;
+  box-shadow: 0 1px 4px #71380e4a;
+  border-radius: 3px;
+  text-wrap: balance;
+}
+.traveller {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  font: italic 600 17px var(--font-serif);
+  background: #fff0c9;
+  padding: 3px 10px;
+  border: 1px solid #a77c40;
+  box-shadow: 0 2px 4px #5a20083d;
+  white-space: nowrap;
+  max-width: 164px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.traveller svg {
+  margin-right: 5px;
+}
+.dossier {
+  height: var(--height);
+  overflow: auto;
+  scroll-margin-top: 125px;
+  scrollbar-width: thin;
+  scrollbar-color: #997343 transparent;
+}
+.dossier .spread {
+  font-size: 13px;
+  color: var(--muted);
+}
+.dossier h2 {
+  border-bottom: 3px double var(--edge);
+  padding-bottom: 10px;
+}
+.dossier button {
+  font-size: 14px;
+}
+.dossier progress {
+  margin-bottom: 0;
+}
+.dossier .rich {
+  font-size: 14px;
+}
+.unmapped {
+  place-self: center;
+  text-align: center;
+  max-width: 370px;
+}
+.unmapped svg {
+  width: 70px;
+  height: 70px;
+  margin-bottom: 15px;
+}
+.unmapped h2 {
+  margin-bottom: 12px;
+}
+.focus .grounds {
+  background: #fbfaf3;
+  box-shadow: none;
+}
+.focus .mapbar h1 {
+  color: inherit;
+}
+@media (max-width: 1100px) {
+  .atlas-sheet {
+    --height: clamp(570px, calc(100dvh - 260px), 780px);
+  }
+  .mapbar h1 {
+    font-size: 22px;
+  }
+  .grounds .legend {
+    font-size: 11px;
+    gap: 6px;
+  }
+}
+@media (max-width: 900px) {
+  .atlas-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dossier {
+    height: auto;
+  }
+  .mapbar.wood {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mapbar h1 {
+    flex-basis: 50%;
+  }
+  .finder,
+  .mapbar select {
+    order: 3;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+  }
+  .finder {
+    flex-grow: 1.5;
+  }
+}
+@media (max-width: 600px) {
+  main:has(.cartography) {
+    padding: 14px;
+  }
+  .mapbar.wood {
+    padding: 12px;
+  }
+  .mapbar h1 {
+    font-size: 18px;
+    flex-basis: auto;
+  }
+  .mapbar button,
+  .mapbar select,
+  .finder input:not([type="checkbox"]) {
+    font-size: 12px;
+    padding-block: 5px;
+  }
+  .close-map {
+    padding-inline: 6px;
+  }
+  .grounds {
+    padding: 24px 12px;
+    background-size: auto 100%;
+    background-position: 30% center;
+  }
+  .grounds .legend {
+    padding: 6px;
+  }
+  .grounds h2 {
+    font-size: 18px;
+  }
+  .inscription {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inkstep {
+    display: none;
+  }
+}
+.grounds .react-flow__controls {
+  bottom: 20px;
+}
+.grounds .react-flow {
+  padding-top: 0;
+}
+.imprint {
+  background-image:
+    url(/grain.svg), linear-gradient(125deg, #fff4, transparent 40%, #45150238);
+  border-radius: 40% 58% 46% 58% / 57% 43% 61% 47%;
+}
+.imprint.locked {
+  background-color: #ddc79e;
+  background-image:
+    url(/grain.svg), linear-gradient(125deg, #fff4, transparent 40%, #593d1438);
+  box-shadow:
+    0 2px 0 #91613388,
+    inset 3px 2px 5px #ffeed0,
+    inset -3px -3px 5px #87542177;
+}
+.inscription {
+  background: linear-gradient(90deg, #dfbc7f, #ffeac1 8%, #ffeac1 92%, #dfbc7f);
+  border-block: 1px solid #96613077;
+  box-shadow: 0 2px 4px #70400d38;
+}
+.dossier button {
+  flex-shrink: 0;
+}
+.dossier button:not(.primary, .alert) {
+  background: #ab722214;
+}
+.dossier button:hover:not(.primary, .alert) {
+  background: #ab722235;
+}
+@media (max-width: 900px) {
+  .mapbar.wood {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .mapbar .finder,
+  .mapbar select {
+    width: 100%;
+  }
+  .mapbar .finder:only-of-type:nth-last-child(2) {
+    grid-column: 1/-1;
+  }
+  .mapbar .results {
+    width: min(78vw, 420px);
+  }
+  .grounds .react-flow {
+    margin-top: 12px;
+    max-height: calc(100% - 12px);
+  }
+  .traveller {
+    bottom: auto;
+    top: 5px;
+    left: calc(50% + 25px);
+    max-width: 85px;
+    font-size: 15px;
+  }
+  .atlas-sheet {
+    --height: clamp(630px, 75dvh, 800px);
+  }
+}

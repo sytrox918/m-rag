@@ -11,7 +11,10 @@ from sqlalchemy import select
 from services.ollama_service import ollama, InferenceError
 from storage.postgres import ContentUnitModel as Unit, DocumentModel, SessionLocal
 
-STYLES = {"lecture_hall": ("a concise university lecturer", 1.05),
+STYLES = {"exam": ("an exam coach who prioritizes high yield facts and traps",1.1),
+          "simple": ("a gentle beginner teacher using concrete examples without jargon",0.85),
+          "socratic": ("a Socratic mentor who guides through questions",0.95),
+          "lecture_hall": ("a concise university lecturer", 1.05),
           "study_room": ("a patient private tutor who explains one step at a time", 0.9),
           "cafe": ("a friendly study partner using conversational language", 1.0)}
 
@@ -105,13 +108,13 @@ def plan(state):
                                 teaching_slides=selected, start_slide=section[0]["slide"],
                                 end_slide=section[-1]["slide"]))
     state.update(sources=refs, outline=outline, phase="opening",
-                 speech=[f"We'll study {len(outline)} topics. Let's start with {outline[0]['title']}."],
+                 speech=[f"We'll study {len(outline)} topic{'s' if len(outline)!=1 else ''}. Let's start with {outline[0]['title']}."],
                  refs=[refs[outline[0]["teaching_slides"][0] - 1]])
 
 
 def explain(state, ref):
     text = next(passages([ref]))[1]
-    style = STYLES[state["environment"]][0]
+    style = STYLES[state["environment"]][0] + " " + state.get("preferences","")
     direction = "Use a different explanation and simplify the reasoning." if state["repeat"] else ""
     try:
         return ollama.generate(

@@ -1,4 +1,4 @@
-﻿"""Session-scoped coverage, review scheduling and adaptive instruction."""
+"""Session-scoped coverage, review scheduling and adaptive instruction."""
 from collections import defaultdict
 from datetime import date
 import json
@@ -71,7 +71,9 @@ def history(plan):
     stats = defaultdict(lambda: dict(taught=False, tests=0, correct=0, streak=0, last=0, outcome=None))
     for uid,kind,at in sorted(events,key=lambda event:event[2]):
         s = stats[uid]
-        if kind=="taught":
+        if kind=="reset":
+            stats.pop(uid,None)
+        elif kind=="taught":
             s["taught"]=True
         else:
             s.update(tests=s["tests"]+1, correct=s["correct"]+int(kind=="correct"),
@@ -79,7 +81,7 @@ def history(plan):
     return stats
 
 
-def queue(plan, refs, stats, now=None):
+def queue(plan, refs, stats, now=None, concepts=None):
     now = time.time() if now is None else now
     days = (date.fromisoformat(plan["exam"])-date.today()).days if plan["exam"] else 30
     today=date.fromtimestamp(now)
@@ -111,6 +113,9 @@ def queue(plan, refs, stats, now=None):
             reason+="; matches your goal"
         items.append((priority,not matches_goal,s["last"],r["slide"],r,reason))
     items.sort(key=lambda row:row[:4])
+    if concepts:
+        from study.lecture import order
+        items = order(items, concepts, plan, stats, now)
     return [(r,reason) for _,_,_,_,r,reason in items][:remaining]
 
 
@@ -167,7 +172,8 @@ def teach(flow):
 def ask(flow):
     a=dict(flow["activity"])
     avoid=a.get("asked",[])
-    q=assessment.exercise(a["ref"],avoid=avoid,variation=len(avoid))
+    q=assessment.exercise(a["ref"],avoid=avoid,variation=len(avoid),
+                          **({"evidence":a["text"]} if a.get("concept") else {}))
     if assessment.normalize(q["question"]) in {assessment.normalize(t) for t in avoid}:
         q=assessment.gap_question([a["ref"]], {assessment.normalize(t) for t in avoid})
     a.update(stage="question",exercise=q,asked=avoid+[q["question"]])
@@ -216,6 +222,9 @@ def advance(plan, action, answer=""):
         plan["events"].append([a["ref"]["unit_id"],"taught",time.time()])
 
 
-def start(plan, ref, reason):
-    plan["activity"]=dict(ref=ref,text=next(material.passages([ref]))[1][:2200],stage="new",reason=reason)
-    advance(plan,"teach" if reason.startswith("Assigned passage still uncovered") else "ask")
+def start(plan, ref, reason, concept=None):
+    from study.lecture import context
+    plan["activity"]=dict(ref=ref,text=context(concept) or next(material.passages([ref]))[1][:2200],stage="new",reason=reason)
+    if concept:
+        plan["activity"]["concept"]=concept["title"]
+    advance(plan,"teach" if reason.startswith(("Assigned passage still uncovered","New concept")) else "ask")

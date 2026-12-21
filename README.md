@@ -1,4 +1,34 @@
-# Folio · M-RAG
+
+# Owlery
+
+## Run the academy on Windows
+
+Use the Python environment described below, Node.js with npm, and a running Ollama instance with `qwen3-vl:4b`. From the project root in PowerShell run
+
+```powershell
+.\owlery.ps1
+```
+
+Open [Owlery](http://127.0.0.1:8000/). The launcher installs the locked frontend dependencies on first use, builds the static Next.js app and serves it with FastAPI. Use `.\owlery.ps1 -Build` after editing the frontend. Stop the server with Ctrl+C.
+
+1. Choose **New session** or open **Previous library** to use indexed Folio materials.
+2. Add sources and set your goal and teacher preferences. Open **Study Planner** to adjust the assigned ranges after indexing.
+3. Use **Start Today's Study Session** for the daily queue or **Workspace** for the reader and guided lessons. On the map, select a source to generate its concepts.
+4. Use Ctrl+K for search and commands, Shift+M for focus mode. To link a prerequisite, open a concept's Floo passage, select a session, navigate to the target page and choose **Link this passage and return**.
+
+### Local storage and privacy
+
+Run this single-user app on loopback. Study sessions separate materials and learning state within one local account. They are not an authentication boundary. The browser keeps preferences, bookmarks, reader notes, chat, activity timers, archive flags and practice interface state per browser profile. Use the same browser and URL for continuity. The backend stores the indexed sources, plan, current coach question, lessons and graph. Duplicate imports available originals into a fresh session. Delete hides the session by renaming its manifest and keeps the files on disk. Previous library remains managed by Folio.
+
+### Verification
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests
+npm.cmd --prefix frontend run build
+```
+
+## Folio and Streamlit
+
 
 A local study library for PDFs, PowerPoint decks and recordings. Search by keyword, ask questions with citations, compare pages, generate learning paths and practice with fill-in-the-blank cards. Each study session has its own library, import queue, search index, lessons, conversations and Studio progress.
 

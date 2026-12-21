@@ -13,6 +13,10 @@ from pydantic import BaseModel
 from config.settings import settings
 
 
+from contextvars import ContextVar
+token_listener = ContextVar("owlery_tokens", default=None)
+
+
 class InferenceError(RuntimeError):
     pass
 
@@ -38,10 +42,33 @@ class OllamaService:
 
     def _send(self, payload):
         endpoint = "/api/generate" if payload.get("raw") else "/api/chat"
+        listener = token_listener.get()
+        fields = payload.get("format",{}).get("properties",{})
+        # Never stream an exercise's answer or explanation before grading.
+        display = "answer" if "supported" in fields else next(
+            (key for key in ("question", "text", "explanation") if key in fields), None)
+        streamed = listener and display
+        if streamed:
+            payload = dict(payload,stream=True)
         req = request.Request(settings.OLLAMA_URL.rstrip("/") + endpoint,
                               json.dumps(payload).encode(), {"Content-Type": "application/json"})
         with self.client.open(req, timeout=settings.OLLAMA_TIMEOUT) as response:
-            return json.load(response)
+            if not streamed:
+                return json.load(response)
+            import re
+            content = ""
+            visible = ""
+            result = {}
+            for line in response:
+                result = json.loads(line)
+                content += result.get("response",result.get("message",{}).get("content",""))
+                match = re.search(r'"' + display + r'"\s*:\s*"((?:[^"\\]|\\.)*)',content)
+                if match:
+                    current = match[1]
+                    listener(current[len(visible):])
+                    visible = current
+            result.update(response=content,message={"content":content})
+            return result
 
     def _scheduled(self, payload, background):
         # Prefer waiting tutor requests between enrichment calls.

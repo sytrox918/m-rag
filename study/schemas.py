@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 
-Environment = Literal["study_room", "lecture_hall", "cafe"]
+Environment = Literal["study_room", "lecture_hall", "cafe", "exam", "simple", "socratic"]
 
 
 class Input(BaseModel):

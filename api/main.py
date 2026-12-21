@@ -28,15 +28,19 @@ if origins:
     app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Range", "X-Study-Session"],
                        expose_headers=["Content-Range", "Accept-Ranges"])
+from api.owlery import router as owlery_router
+app.include_router(owlery_router)
 app.include_router(study_router)
 
 
 @app.middleware("http")
 async def select_study_workspace(request, call_next):
     key = request.headers.get("X-Study-Session")
-    if key is not None and key not in workspaces.choices():
+    if request.url.path.startswith("/api/owlery/source/") and not key:
+        key=request.query_params.get("session")
+    if key is not None and key != "previous" and key not in workspaces.choices():
         return JSONResponse({"detail": "Unknown study session"}, status_code=404)
-    token = workspaces.active.set(key)
+    token = workspaces.active.set(None if key=="previous" else key)
     try:
         if key:
             await run_in_threadpool(jobs.start)
@@ -51,7 +55,15 @@ class WorkspaceName(BaseModel):
 
 @app.get("/api/workspaces")
 def list_workspaces():
-    return workspaces.choices()
+    from services.library_service import library
+    result = workspaces.choices()
+    token = workspaces.active.set(None)
+    try:
+        if library():
+            result["previous"] = "Previous library"
+    finally:
+        workspaces.active.reset(token)
+    return result
 
 
 @app.post("/api/workspaces", status_code=201)
@@ -135,3 +147,9 @@ def get_graph(concept: str):
     graph = graph_service.build_graph()
     return {"path_data": graph_service.get_learning_path(concept, graph),
             "html_data": graph_service.generate_visual_graph(concept, graph)}
+
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+web = Path(__file__).resolve().parents[1] / "frontend" / "out"
+if web.is_dir():
+    app.mount("/", StaticFiles(directory=web,html=True), name="owlery")
