@@ -64,8 +64,9 @@ class LecturePlan(unittest.TestCase):
              patch.object(owlery.library_service,"library",return_value={"lecture":"Compression"}), \
              patch.object(owlery.material,"sources",return_value=self.refs), \
              patch.object(lecture,"lookup",return_value=self.nodes["first"]), \
-             patch.object(coach,"start",side_effect=lambda p,*a:p.update(activity=None)):
+             patch.object(coach,"start",side_effect=lambda p,*a,mcq:p.update(activity=None)) as start:
             owlery.run(dict(op="start",revision=1,uid="2",reason="New concept"))
+            self.assertTrue(start.call_args.kwargs["mcq"])
             self.assertEqual(plan["paused_clip"]["text"],"intro")
             owlery.run(dict(op="resumeClip",revision=1))
             self.assertEqual(plan["activity"]["text"],"intro")

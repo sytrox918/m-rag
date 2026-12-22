@@ -132,7 +132,12 @@ def public_activity(activity):
     a=dict(activity)
     for field in ("exercise","probe"):
         if field in a:
-            a[field]={"question":a[field]["question"]}
+            q = activity[field]
+            a[field] = {"question":q["question"]}
+            if q.get("options"):
+                a[field]["options"] = q["options"]
+            if field == "exercise" and a["stage"] == "complete":
+                a[field]["explanation"] = q.get("explanation", "")
     return a
 
 
@@ -293,12 +298,15 @@ def run(body):
                               "Synthesis":"Ask a comparison or synthesis question connecting both extracts where possible.",
                               "Simple explanation":"Ask the learner to explain a term without naming it. Give an everyday explanation as the answer.",
                               "Warm-up":"Ask an easy fill-in-the-blank question using a verbatim sentence."}
-                q=ollama.generate(instructions[challenge]+" Make the question answerable from this evidence. "+context,assessment.Exercise)
-                p["activity"]=dict(ref=ref,text=context,stage="question",reason=reason,exercise=dict(**q.model_dump(),source=ref),asked=[q.question])
+                prompt = instructions[challenge]+" Make the question answerable from this evidence. "+context
+                mcq = challenge != "Simple explanation"
+                q = assessment.practice_choice(prompt, evidence=context) if mcq else ollama.generate(prompt,assessment.Exercise).model_dump()
+                p["activity"]=dict(ref=ref,mcq=mcq,text=context,stage="question",reason=reason,
+                                   exercise=dict(**q,source=ref),asked=[q["question"]])
                 if concept:
                     p["activity"]["concept"]=concept["title"]
             else:
-                coach.start(p,ref,reason,concept)
+                coach.start(p,ref,reason,concept,mcq=not body.get("oral"))
         elif op=="skip":
             streak = p.setdefault("skip_streak", {})
             previous = streak.get(uid, {})
@@ -315,6 +323,17 @@ def run(body):
             if p["activity"] and p["activity"]["ref"]["unit_id"] == uid:
                 p["activity"] = None
             p["skipped"].pop(uid,None)
+    elif op=="choices":
+        activity = p["activity"]
+        if not activity or activity["stage"] != "question":
+            raise ValueError("Only an unanswered question can be converted.")
+        q = activity["exercise"]
+        if not q.get("options"):
+            choices = ollama.generate(
+                "Supply three distinct wrong alternatives for this question. No letter labels. " +
+                json.dumps(dict(question=q["question"], correct=q["answer"], evidence=activity["text"][:2400])),
+                assessment.Choice)
+            activity.update(mcq=True,exercise=assessment.prepare_choices(q,choices.distractors))
     elif op=="advance":
         if p["activity"] and body["action"]=="decide":
             p.get("skip_streak",{}).pop(p["activity"]["ref"]["unit_id"], None)
@@ -356,7 +375,9 @@ def run(body):
 async def act(body:dict):
     messages=queue.Queue()
     def work():
-        token_listener.set(lambda t:messages.put({"token":t}))
+        # Keep generated answer keys out of the browser while a quiz is being prepared.
+        if body.get("op") not in {"start","choices","advance","diagnostic"}:
+            token_listener.set(lambda t:messages.put({"token":t}))
         try:
             messages.put({"result":run(body)})
         except Exception as exc:

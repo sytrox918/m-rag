@@ -838,3 +838,59 @@ button.knight[aria-pressed="true"] {
 body:has(.shell.focus) .modal .decor {
   display: none;
 }
+.practice-choices {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+}
+.practice-choices legend {
+  font-weight: 600;
+  padding-bottom: 8px;
+}
+.practice-choices label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 12px;
+  cursor: pointer;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.practice-choices label:hover {
+  background: #c494371c;
+}
+.practice-choices input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.practice-choices label:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.practice-choices b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  flex: none;
+}
+.practice-choices label:has(:checked) {
+  background: #42a78422;
+  border-color: var(--green);
+}
+.practice-choices label:has(:checked) b {
+  color: white;
+  background: #165647;
+}
+.practice-choices button {
+  margin-top: 6px;
+}

@@ -544,6 +544,33 @@ function Planner({ c }) {
     </>
   );
 }
+function PracticeChoices({ options, submit, busy, probe }) {
+  const [choice, pick] = useState("");
+  return (
+    <fieldset className="practice-choices" disabled={busy}>
+      <legend>Choose one answer</legend>
+      {options.map((option, index) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name="practice-answer"
+            checked={choice === option}
+            onChange={() => pick(option)}
+          />
+          <b aria-hidden>{String.fromCharCode(65 + index)}</b>
+          <span>{option}</span>
+        </label>
+      ))}
+      <button
+        className="primary"
+        disabled={!choice || busy}
+        onClick={() => submit(choice)}
+      >
+        {probe ? "Check reasoning" : "Check answer"}
+      </button>
+    </fieldset>
+  );
+}
 function Activity({ c, round, setRound }) {
   const a = c.d.activity,
     r = a.ref,
@@ -629,7 +656,8 @@ function Activity({ c, round, setRound }) {
     Date.now() > round.deadline &&
     !probe &&
     a.stage === "question";
-  const question = probe ? a.probe.question : a.exercise?.question;
+  const currentQuestion = probe ? a.probe : a.exercise;
+  const question = currentQuestion?.question;
   return (
     <article className="paper stack test">
       <div className="spread">
@@ -752,6 +780,7 @@ function Activity({ c, round, setRound }) {
                 <p>Use everyday action words. Explain what changes and why.</p>
               )}
               <div className="row">
+                <small>Confidence</small>
                 {["High", "Unsure", "Guessing"].map((x) => (
                   <button
                     key={x}
@@ -770,36 +799,62 @@ function Activity({ c, round, setRound }) {
                 >
                   Time is up · Review this question
                 </button>
-              ) : (
-                <Entry
+              ) : currentQuestion?.options?.length ? (
+                <PracticeChoices
                   key={question}
-                  c={c}
-                  draftKey={question}
-                  label={
-                    challenge === 6
-                      ? "Record or type your answer"
-                      : "Your answer"
+                  options={currentQuestion.options}
+                  busy={!!c.busy}
+                  probe={probe}
+                  submit={(answer) =>
+                    advance(probe ? "teach" : "decide", answer)
                   }
-                  submit={(answer) => {
-                    const jargon =
-                      Object.values<any>(c.d.nodes).find(
-                        (n) => n.ref.unit_id === r.unit_id,
-                      )?.jargon || [];
-                    if (
-                      !probe &&
-                      challenge === 4 &&
-                      jargon.some((t) =>
-                        answer.toLowerCase().includes(t.toLowerCase()),
-                      )
-                    ) {
-                      c.error(
-                        "Try everyday words instead of " + jargon.join(", "),
-                      );
-                      return false;
-                    }
-                    return advance(probe ? "teach" : "decide", answer);
-                  }}
                 />
+              ) : (
+                <>
+                  {!probe && challenge !== 4 && challenge !== 6 && (
+                    <button
+                      disabled={!!c.busy}
+                      onClick={() =>
+                        c.act(
+                          { op: "choices" },
+                          undefined,
+                          "Preparing four choices…",
+                        )
+                      }
+                    >
+                      Switch this question to MCQ
+                    </button>
+                  )}
+                  <Entry
+                    key={question}
+                    c={c}
+                    draftKey={question}
+                    label={
+                      challenge === 6
+                        ? "Record or type your answer"
+                        : "Your answer"
+                    }
+                    submit={(answer) => {
+                      const jargon =
+                        Object.values<any>(c.d.nodes).find(
+                          (n) => n.ref.unit_id === r.unit_id,
+                        )?.jargon || [];
+                      if (
+                        !probe &&
+                        challenge === 4 &&
+                        jargon.some((t) =>
+                          answer.toLowerCase().includes(t.toLowerCase()),
+                        )
+                      ) {
+                        c.error(
+                          "Try everyday words instead of " + jargon.join(", "),
+                        );
+                        return false;
+                      }
+                      return advance(probe ? "teach" : "decide", answer);
+                    }}
+                  />
+                </>
               )}
               <details>
                 <summary>Potions cauldron · check steps</summary>
@@ -950,6 +1005,7 @@ export default function Learn({ c, planner }) {
                 op: "start",
                 uid: round.ids[0],
                 reason: games[round.mode],
+                oral: round.mode === 6,
                 compare: round.compare,
                 challenge:
                   round.chaos &&
@@ -1019,7 +1075,7 @@ export default function Learn({ c, planner }) {
               <h2>{g}</h2>
               {
                 [
-                  "Five questions",
+                  "Five multiple-choice questions",
                   "Review weak passages",
                   "Prediction and reasoning",
                   "Flip and recall",
