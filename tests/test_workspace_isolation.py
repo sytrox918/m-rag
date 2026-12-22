@@ -11,6 +11,21 @@ from study import store, studio
 
 
 class WorkspaceIsolation(unittest.TestCase):
+    def test_previous_delete_only_removes_legacy_workspace_from_owlery(self):
+        from fastapi.testclient import TestClient
+        from api.main import app
+        with tempfile.TemporaryDirectory() as root, patch.object(settings, "DATA_DIR", root), \
+                patch("services.library_service.library", return_value={"doc":"Old"}), \
+                patch.object(jobs, "start"), TestClient(app) as client:
+            other = workspaces.create("Math")
+            url = "/api/owlery/manage"
+            self.assertIn("previous", client.get("/api/workspaces").json())
+            self.assertEqual(client.post(url, json={"op":"delete"}).status_code, 400)
+            headers = {"X-Study-Session":"previous"}
+            self.assertEqual(client.post(url, json={"op":"delete"}, headers=headers).status_code, 200)
+            self.assertEqual(client.get("/api/workspaces").json(), {other:"Math"})
+            self.assertEqual(client.get("/api/owlery/dashboard", headers=headers).status_code, 404)
+
     def test_independent_jobs_lessons_conversations_and_studio(self):
         with tempfile.TemporaryDirectory() as root, patch.object(settings, "DATA_DIR", root):
             first, second = [workspaces.create(name) for name in ("Math", "Biology")]

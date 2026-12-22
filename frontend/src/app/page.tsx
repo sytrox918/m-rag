@@ -8,8 +8,12 @@ import {
 import { create } from "zustand";
 import "./structure.css";
 import "./academy.css";
+import "./magic.css";
+import { Wand, ReviewCard } from "./wand";
+import { Portrait, Loading } from "./magic";
 import Wizard, { houses } from "./admission";
 import {
+  MessagesSquare,
   House,
   BookOpen,
   CalendarDays,
@@ -36,14 +40,17 @@ import {
   write,
   stream,
   useSaved,
+  Rich,
   Owl,
   Ambience,
   Modal,
   place,
   sourceTitle,
   percent,
+  dailyPlan,
 } from "./core";
 import dynamic from "next/dynamic";
+const LibraryChat = dynamic(() => import("./library-chat"));
 const Desk = dynamic(() => import("./desk"));
 const Learn = dynamic(() => import("./learn"));
 const Atlas = dynamic(() => import("./atlas"));
@@ -65,12 +72,15 @@ const primary = [
 const studyViews = [
   { label: "Reading desk", route: tabs[1], Icon: BookOpen },
   { label: "Teacher", route: "Teacher", Icon: GraduationCap },
+  { label: "Chat", route: "Library chat", Icon: MessagesSquare },
   { label: "Marauder’s Map", route: tabs[3], Icon: MapIcon },
 ];
 function routeFromHash() {
   try {
     const route = decodeURIComponent(location.hash.slice(1));
-    return [...tabs, "Teacher"].includes(route) ? route : tabs[0];
+    return [...tabs, "Library chat", "Teacher"].includes(route)
+      ? route
+      : tabs[0];
   } catch {
     return tabs[0];
   }
@@ -150,7 +160,9 @@ function Academy({ id, names }) {
     [tokens, V] = useState(""),
     [jobs, J] = useState<any[]>([]),
     [sound, S] = useState(""),
-    [q, Q] = useState(""),
+    [spellCard, showCard] = useState<any>(),
+    [alternate, showAlternate] = useState(""),
+    [calm, stroke] = useState(""),
     [who, W] = useSaved("name", "Jaide"),
     [menu, U] = useState(id),
     [uid, P] = useSaved(id + ":uid", ""),
@@ -251,7 +263,11 @@ function Academy({ id, names }) {
         control.current.signal,
       );
       if (after) after(result);
-      if (!["tip", "chat", "diary", "simplify", "step"].includes(body.op))
+      if (
+        !["tip", "chat", "diary", "diary_answer", "simplify", "step"].includes(
+          body.op,
+        )
+      )
         await refresh();
       return result;
     }, msg);
@@ -277,7 +293,7 @@ function Academy({ id, names }) {
       current = false;
     };
   }, [id, names]);
-  const [search, R] = useState<any[]>([]);
+
   useEffect(() => {
     if (!id) return;
     const ctl = new AbortController();
@@ -327,7 +343,8 @@ function Academy({ id, names }) {
     const got = d.assigned.filter((u) => d.stats[u]?.correct).length;
     write(id + ":summary", {
       count: new Set(d.refs.map((r) => r.document_id)).size,
-      due: d.queue.length,
+      due: activityCount,
+      ...d.performance,
       coverage: percent(got, d.assigned.length),
       exam: d.exam,
       misses: d.assigned.filter((u) => d.stats[u]?.outcome === "missed").length,
@@ -389,29 +406,8 @@ function Academy({ id, names }) {
     }, 15000);
     return () => clearInterval(t);
   }, [tab]);
-  useEffect(() => {
-    if (!q.trim() || !id) {
-      R([]);
-      return;
-    }
-    const timer = setTimeout(
-      () =>
-        api(
-          id,
-          "owlery/search?q=" + encodeURIComponent(q.replace(/^accio /i, "")),
-        )
-          .then(R)
-          .catch(() => R([])),
-      280,
-    );
-    return () => clearTimeout(timer);
-  }, [q]);
-  const round = read(id + ":practice", null);
-  const activityCount =
-    d.queue.length +
-    (d.activity && !d.queue.some((item) => item.uid === d.activity.ref?.unit_id)
-      ? 1
-      : 0);
+  const [round, setRound] = useSaved(id + ":practice", null);
+  const { activityCount } = dailyPlan(d);
   const practicePending = !!(round || d.activity);
   const lesson =
     d.lessons.find(
@@ -424,14 +420,22 @@ function Academy({ id, names }) {
       : practicePending
         ? "Resume practice"
         : lesson
-          ? "Resume lesson"
+          ? "Open saved lessons"
           : d.queue.length
             ? "Start today’s study session"
             : "Open study plan";
   function start() {
     if (!id) return M("new");
     if (!ref) return M("add");
-    if (practicePending) return go("Practice Hall");
+    if (practicePending) {
+      go("Practice Hall");
+      if (d.activity?.stage === "question") {
+        const message = "Spinning the Time-Turner back to where you stopped…";
+        error(message);
+        setTimeout(() => error((prev) => (prev === message ? "" : prev)), 1800);
+      }
+      return;
+    }
     if (lesson) {
       write(id + ":lesson", lesson.session_id);
       return go("Teacher");
@@ -441,72 +445,141 @@ function Academy({ id, names }) {
       return act(
         { op: "start", ...item },
         () => go("Practice Hall"),
-        "Spinning the Time-Turner…",
+        "Spinning the Time-Turner back to where you stopped…",
       );
     go("Study Planner");
   }
-  const spells = [
-    "Lumos",
-    "Nox",
-    "Protego",
-    "Revelio",
-    "Riddikulus",
-    "Alohomora",
-    "Obliviate",
-    "Expecto Patronum",
-    "Mischief Managed",
-  ];
-  function cast(x) {
+  function openNode(k) {
+    write(id + ":node", k);
+    sessionStorage.setItem(id + ":mapTarget", k);
+    if (tab === tabs[3])
+      window.dispatchEvent(new CustomEvent("locate-concept", { detail: k }));
+    go(tabs[3]);
+  }
+  function card(item) {
+    showCard(item);
+    M("card");
+  }
+  function encourage() {
+    const target =
+      d.refs
+        .filter((r) => d.assigned.includes(r.unit_id))
+        .sort(
+          (a, b) =>
+            (d.stats[b.unit_id]?.correct || 0) -
+            (d.stats[a.unit_id]?.correct || 0),
+        )[0] || ref;
+    if (!target) return M(id ? "add" : "new");
+    card({ uid: target.unit_id, warm: true });
+  }
+  function home() {
+    write(id + ":lastRoom", { tab, uid: ref?.unit_id, at: Date.now() });
     close();
-    Q("");
-    if ([...tabs, "Teacher"].includes(x))
+    error("");
+    F(false);
+    const sheet = document.querySelector(".atlas-sheet");
+    if (!sheet || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return go(tabs[0]);
+    sheet.classList.add("folding");
+    setTimeout(() => go(tabs[0]), 440);
+  }
+  function cast(x, target?: any) {
+    close();
+    if ([...tabs, "Library chat", "Teacher"].includes(x))
       return id || x === tabs[0] ? go(x) : M("new");
-    if (x === "Lumos" || x === "Nox") change(x.toLowerCase());
-    else if (x === "Protego") focusToggle();
-    else if (x === "Mischief Managed") go(tabs[0]);
-    else if (x === "Revelio") {
-      write(id + ":reveal", true);
+    if (x === "Lumos" || x === "Nox") return change(x.toLowerCase());
+    if (x === "Protego") return focusToggle();
+    if (x === "Mischief Managed") return home();
+    if (!ref) return M(id ? "add" : "new");
+    if (x === "Revelio") {
+      const targetRef =
+        tab === "Teacher"
+          ? d.refs.find(
+              (r) => r.unit_id === sessionStorage.getItem(id + ":teaching"),
+            )
+          : tab === "Practice Hall"
+            ? d.activity?.ref
+            : tab === tabs[3]
+              ? d.nodes[read(id + ":node")]?.ref
+              : ref;
+      if (targetRef) P(targetRef.unit_id);
+      write(id + ":reveal", (targetRef || ref).document_id);
       go("Workspace");
       window.dispatchEvent(new Event("reveal"));
-    } else if (x === "Riddikulus" && ref)
+    } else if (x === "Riddikulus") {
+      const key = read(id + ":node");
+      const node = tab === tabs[3] ? d.nodes[key] : null;
+      const question = tab === "Practice Hall" ? d.activity : null;
+      const teaching =
+        tab === "Teacher" &&
+        d.refs.find(
+          (r) => r.unit_id === sessionStorage.getItem(id + ":teaching"),
+        );
+      const selected = node?.ref || question?.ref || teaching || ref;
       act(
-        { op: "simplify", uid: d.activity?.ref.unit_id || ref.unit_id },
-        (v) => error(v.text),
+        {
+          op: "simplify",
+          uid: selected.unit_id,
+          text:
+            node?.title ||
+            question?.exercise?.question ||
+            selected.concept ||
+            "",
+          context: question?.last_answer || "",
+        },
+        (v) => {
+          showAlternate(v.text);
+          M("alternate");
+        },
+        "Stirring a clearer explanation counter-clockwise…",
       );
-    else if (x === "Alohomora") {
-      let key = read(id + ":node");
-      if (key) {
-        write(id + ":unlocked", [
-          ...new Set([...read(id + ":unlocked", []), key]),
-        ]);
-        location.hash = encodeURIComponent(tabs[3]);
-        location.reload();
-      } else {
-        go(tabs[3]);
-        error("Select a locked concept and choose Unlock override.");
-      }
+    } else if (x === "Alohomora" && target) {
+      write(id + ":unlocked", [
+        ...new Set([...read(id + ":unlocked", []), target]),
+      ]);
+      window.dispatchEvent(new CustomEvent("unlock-node", { detail: target }));
+      openNode(target);
     } else if (
       x === "Obliviate" &&
-      ref &&
-      confirm("Reset recall for " + place(ref) + "?")
-    )
-      act({ op: "reset", uid: ref.unit_id });
-    else if (x === "Expecto Patronum") {
-      write(id + ":warm", true);
-      go("Practice Hall");
-      window.dispatchEvent(new Event("warm"));
-    }
+      target &&
+      confirm("Reset recall history for " + place(target) + "?")
+    ) {
+      act({ op: "reset", uid: target.unit_id }, () => {
+        write(
+          id + ":log",
+          read(id + ":log", []).filter((e) => e.uid !== target.unit_id),
+        );
+        write(id + ":patronum", read(id + ":log", []).length);
+        if (round?.ids[0] === target.unit_id) setRound(null);
+        error("Recall reset. Ready for a cold check.");
+        visit(target.unit_id);
+      });
+    } else if (x === "Expecto Patronum") encourage();
   }
   const today = new Date(),
     hour = today.getHours();
   const archive = Object.keys(names).filter((k) => read(k + ":archive")),
     active = Object.keys(names).filter((k) => !read(k + ":archive"));
-  const monster = active.sort(
-    (a, b) => read(b + ":summary", {}).misses - read(a + ":summary", {}).misses,
-  )[0];
   const dateLeft = (x) =>
-    x ? Math.ceil((Date.parse(x + "T23:59:59") - Date.now()) / 86400000) : null;
+    Math.ceil((Date.parse(x + "T23:59:59") - Date.now()) / 86400000);
+  const summary = (k) => (k === id ? d.performance : cards[k]);
+  const monster = [...active]
+    .filter((k) => summary(k)?.tests || summary(k)?.overdue)
+    .sort(
+      (a, b) =>
+        summary(b).overdue - summary(a).overdue ||
+        summary(a).accuracy - summary(b).accuracy,
+    )[0];
+  const shelf = monster
+    ? [monster, ...active.filter((k) => k !== monster)]
+    : active;
   const c = {
+    round,
+    setRound,
+    card,
+    encourage,
+    openNode,
+    home,
     activityCount,
     id,
     d,
@@ -545,13 +618,6 @@ function Academy({ id, names }) {
     d.assigned.filter((u) => d.stats[u]?.correct).length,
     d.assigned.length,
   );
-  function fuzzy(t) {
-    let i = 0;
-    const target = q.toLowerCase().trim();
-    for (const char of t.toLowerCase()) if (char === target[i]) i++;
-    return i === target.length;
-  }
-  const links = [...tabs, "Teacher", ...spells].filter(fuzzy);
   const studying = studyViews.some((view) => view.route === tab);
   const showSessions = () => {
     U(id);
@@ -585,20 +651,24 @@ function Academy({ id, names }) {
         "shell room-" +
         (tab === "Teacher"
           ? "classroom"
-          : ["common", "library", "planner", "map", "practice", "progress"][
-              tabs.indexOf(tab)
-            ]) +
+          : tab === "Library chat"
+            ? "library"
+            : ["common", "library", "planner", "map", "practice", "progress"][
+                tabs.indexOf(tab)
+              ]) +
         " " +
         theme +
         " " +
         greeting +
-        (focus ? " fullscreen" : "")
+        (focus ? " fullscreen" : "") +
+        (tab === "Practice Hall" ? " task-" + round?.mode : "")
       }
     >
       <a href="#main" className="skip">
         Skip to content
       </a>
       <Ambience kind={sound} />
+      {id && <Portrait c={c} />}
       <header className="wood mast">
         <button className="brand" onClick={() => go(tabs[0])}>
           <Owl />
@@ -714,7 +784,7 @@ function Academy({ id, names }) {
               ) : (
                 <span role="status">
                   {status.total && status.done === status.total
-                    ? "Linking prerequisites…"
+                    ? "Revealing hidden passages on the Marauder’s Map…"
                     : "Extracting concepts… " +
                       (status.total ? status.done + " / " + status.total : "")}
                 </span>
@@ -728,7 +798,7 @@ function Academy({ id, names }) {
             <button onClick={() => refresh()}>Retry</button>
           </div>
         ) : id && dash.isPending ? (
-          <div className="loading">Opening your books…</div>
+          <Loading line="Opening your books…" />
         ) : tab === tabs[0] ? (
           <div className="home">
             <p className="ribbon welcome decor">
@@ -788,9 +858,9 @@ function Academy({ id, names }) {
                 <span className="owl" />
               </button>
             </section>
-            {active.length > 1 && (
+            {(active.length > 1 || monster) && (
               <div className="session-shelf" aria-label="Active study sessions">
-                {active.slice(0, 3).map((k, i) => {
+                {shelf.slice(0, 3).map((k, i) => {
                   const house = houses.indexOf(read(k + ":profile", {}).house);
                   const recalled = k === id ? coverage : cards[k]?.coverage;
                   const sources =
@@ -798,7 +868,12 @@ function Academy({ id, names }) {
                       ? new Set(d.refs.map((r) => r.document_id)).size
                       : cards[k]?.count;
                   return (
-                    <div key={k} className="book">
+                    <div
+                      key={k}
+                      className={
+                        "book " + (k === monster && calm !== k ? "monster" : "")
+                      }
+                    >
                       <button
                         className="plain"
                         aria-current={id === k ? "true" : undefined}
@@ -806,7 +881,16 @@ function Academy({ id, names }) {
                           k === id ? go("Workspace") : switchTo(k)
                         }
                       >
-                        <span className={"flag f" + (house < 0 ? i : house)}>
+                        <span
+                          onPointerEnter={() => stroke(k)}
+                          onPointerDown={() => stroke(k)}
+                          title={
+                            k === monster
+                              ? "Stroke the spine to calm the Monster Book"
+                              : undefined
+                          }
+                          className={"flag f" + (house < 0 ? i : house)}
+                        >
                           <Owl />
                         </span>
                         <strong>{names[k]}</strong>
@@ -850,6 +934,8 @@ function Academy({ id, names }) {
               </section>
             )}
           </div>
+        ) : tab === "Library chat" ? (
+          <LibraryChat c={c} />
         ) : tab === "Workspace" || tab === "Teacher" ? (
           <Desk c={c} teacher={tab === "Teacher"} />
         ) : tab === tabs[2] || tab === tabs[4] ? (
@@ -860,7 +946,7 @@ function Academy({ id, names }) {
       </main>
       {(busy || notice) && (
         <aside role="status" className="toast wood">
-          {busy || notice}
+          {busy ? <Loading line={busy} /> : notice}
           {busy && <p>{tokens.slice(-260)}</p>}
           {!busy && <button onClick={() => error("")}>Dismiss</button>}
         </aside>
@@ -894,7 +980,7 @@ function Academy({ id, names }) {
                 className={
                   "session-choice " +
                   (menu === k ? "primary " : "") +
-                  (monster === k && cards[k]?.misses ? "monster" : "")
+                  (monster === k && calm !== k ? "monster" : "")
                 }
                 key={k}
                 onClick={() => U(k)}
@@ -926,7 +1012,7 @@ function Academy({ id, names }) {
                   <button onClick={() => switchTo(menu)}>Open</button>
                 )}
                 {(menu === "previous"
-                  ? ["duplicate", "archive"]
+                  ? ["duplicate", "archive", "delete"]
                   : ["rename", "duplicate", "archive", "delete"]
                 ).map((op) => (
                   <button
@@ -940,7 +1026,11 @@ function Academy({ id, names }) {
                         }
                         if (
                           op === "delete" &&
-                          !confirm("Remove this study session?")
+                          !confirm(
+                            menu === "previous"
+                              ? "Delete Previous library from Owlery for all browsers? The original Folio files will remain on disk."
+                              : "Remove this study session?",
+                          )
                         )
                           return;
                         const name =
@@ -958,15 +1048,22 @@ function Academy({ id, names }) {
                             read(menu + ":profile", {}),
                           );
                           switchTo(res.id);
-                        } else if (op === "delete" && menu === id)
-                          location.href = "/";
-                        else location.reload();
+                        } else if (op === "delete") {
+                          if (read("last") === menu)
+                            localStorage.removeItem("owl:last");
+                          if (sessionStorage.getItem("active") === menu)
+                            sessionStorage.removeItem("active");
+                          if (menu === id) location.replace("/");
+                          else location.reload();
+                        } else location.reload();
                       })
                     }
                   >
                     {op === "archive" && archive.includes(menu)
                       ? "Restore"
-                      : op}
+                      : op === "delete"
+                        ? "Delete"
+                        : op}
                   </button>
                 ))}
               </div>
@@ -978,55 +1075,12 @@ function Academy({ id, names }) {
         </Modal>
       )}
       {modal === "wand" && (
-        <Modal title="Wand bar" close={close}>
-          <input
-            autoFocus
-            aria-label="Search"
-            placeholder="Accio a topic, command or page…"
-            value={q}
-            onChange={(e) => Q(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                if (!q.trim()) return;
-                if (links.length) cast(links[0]);
-                else if (search[0]) visit(search[0].uid);
-              }
-            }}
-          />
-          <div className="stack">
-            {(q.trim() ? links : [...tabs, "Teacher"]).map((x) => (
-              <button key={x} onClick={() => cast(x)}>
-                {x}
-              </button>
-            ))}
-            {q.trim() &&
-              Object.entries(d.nodes)
-                .filter(([k, v]: any) =>
-                  v.title
-                    .toLowerCase()
-                    .includes(q.toLowerCase().replace(/^accio /, "")),
-                )
-                .map(([k, v]: any) => (
-                  <button
-                    key={k}
-                    onClick={() => {
-                      write(id + ":node", k);
-                      if (tab === tabs[3])
-                        window.dispatchEvent(
-                          new CustomEvent("locate-concept", { detail: k }),
-                        );
-                      go(tabs[3]);
-                    }}
-                  >
-                    {v.title}
-                  </button>
-                ))}
-            {search.map((x) => (
-              <button key={x.uid} onClick={() => visit(x.uid)}>
-                {x.label} · {x.text}
-              </button>
-            ))}
-          </div>
+        <Wand c={c} routes={[...tabs, "Library chat", "Teacher"]} cast={cast} />
+      )}
+      {modal === "card" && <ReviewCard c={c} item={spellCard} />}
+      {modal === "alternate" && (
+        <Modal title="Riddikulus · Teach another way" close={close}>
+          <Rich>{alternate}</Rich>
         </Modal>
       )}
       {modal === "settings" && (
@@ -1045,7 +1099,7 @@ function Academy({ id, names }) {
           <label>
             Appearance
             <select value={theme} onChange={(e) => change(e.target.value)}>
-              <option value="lumos">Academy</option>
+              <option value="lumos">Light Parchment</option>
               <option value="nox">Dark Castle</option>
               <option value="focus">Clean Focus</option>
             </select>
@@ -1061,7 +1115,7 @@ function Academy({ id, names }) {
               "Castle rain",
               "Quill scratching",
               "Library hum",
-              ...(read("express") ? ["Express cabin"] : []),
+              ...(read("express") ? ["Hogwarts Express Cabin"] : []),
             ].map((s) => (
               <button
                 key={s}
@@ -1096,7 +1150,13 @@ function Academy({ id, names }) {
         <Modal title="Preparing your materials" close={close}>
           {jobs.map((j) => (
             <p key={j.id}>
-              {j.name} · {j.stage} {j.completed}/{j.total} {j.error}
+              {j.name} ·{" "}
+              {j.kind === "pdf" && ["running", "queued"].includes(j.status) ? (
+                <Loading line="Negotiating with Madam Pince in the Library…" />
+              ) : (
+                j.stage
+              )}{" "}
+              {j.completed}/{j.total} {j.error}
             </p>
           ))}
         </Modal>

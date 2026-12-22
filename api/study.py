@@ -156,6 +156,21 @@ def voice_input(key: str, audio: UploadFile = File(...)):
 
 @router.post("/tutor-speech")
 def voice_output(speech: Speech):
+    if speech.voice != "local":
+        import asyncio
+        import aiohttp
+        import edge_tts
+
+        async def render():
+            rate = f"{round((speech.rate - 1) * 100):+d}%"
+            speaker = edge_tts.Communicate(speech.text, speech.voice, rate=rate)
+            return b"".join([part["data"] async for part in speaker.stream() if part["type"] == "audio"])
+
+        try:
+            audio = asyncio.run(asyncio.wait_for(render(), timeout=25))
+        except (aiohttp.ClientError, edge_tts.exceptions.EdgeTTSException, TimeoutError, OSError) as exc:
+            raise HTTPException(503, "Regional voice unavailable. Choose local speech or captions.") from exc
+        return Response(audio, media_type="audio/mpeg")
     return Response(media.synthesize(speech.text, speech.rate), media_type="audio/wav")
 
 

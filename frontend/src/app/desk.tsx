@@ -14,11 +14,29 @@ import {
   titles,
   modes,
 } from "./core";
-import { Mentor } from "./admission";
+import { instructor, Mentor } from "./admission";
 import { motion } from "motion/react";
-import { Bookmark, Glasses, Feather, Mic, Plus, Minus } from "lucide-react";
+import { Diary, Sprint, rooms, Loading } from "./magic";
+import {
+  Ear,
+  Bookmark,
+  Glasses,
+  Feather,
+  Mic,
+  Plus,
+  Minus,
+} from "lucide-react";
 
-function Page({ c, r, zoom = 1, cloak = false }) {
+function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stop = useRef<number | null>(null);
+  useEffect(() => {
+    if (!excerpt || !video.current) return;
+    const player = video.current;
+    player.currentTime = r.start_seconds;
+    stop.current = r.start_seconds + 30;
+    player.play().catch(() => c.error("Press play to hear this clip."));
+  }, [excerpt]);
   const [areas, setAreas] = useState<any[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null),
     [message, set] = useState("");
@@ -52,11 +70,35 @@ function Page({ c, r, zoom = 1, cloak = false }) {
         }).promise;
         if (!disposed) {
           const content = await page.getTextContent();
-          const marks = content.items
+          // PDF.js often splits formulas into individual glyphs. Mask the full line.
+          const lines: any[] = [];
+          let previous: any;
+          for (const item of content.items as any[]) {
+            if (!item.str?.trim()) continue;
+            const last = lines.at(-1);
+            const [x, y] = item.transform.slice(4);
+            if (
+              last &&
+              !previous?.hasEOL &&
+              Math.abs(y - last.transform[5]) <
+                Math.max(item.height, last.height) * 0.55 &&
+              x >= last.transform[4] &&
+              x - last.transform[4] - last.width < Math.max(24, item.height * 2)
+            ) {
+              last.str += " " + item.str;
+              last.width = Math.max(
+                last.width,
+                x + item.width - last.transform[4],
+              );
+              last.height = Math.max(last.height, item.height);
+            } else lines.push({ ...item });
+            previous = item;
+          }
+          const marks = lines
             .filter(
               (item: any) =>
                 item.str &&
-                /([=\u2211\u222b\u221a]|definition|theorem|lemma|defined as|formula)/i.test(
+                /([=\u2211\u222b\u221a]|definition|theorem|lemma|defined as|formula|refers to|is called|means that|is defined|denotes)/i.test(
                   item.str,
                 ),
             )
@@ -87,7 +129,11 @@ function Page({ c, r, zoom = 1, cloak = false }) {
     };
   }, [url, r.source_page]);
   const jump = (el) => {
-    el.currentTime = r.start_seconds || 0;
+    const saved = read(c.id + ":media");
+    el.currentTime =
+      !excerpt && saved?.uid === r.unit_id && saved.at < el.duration
+        ? saved.at
+        : r.start_seconds || 0;
   };
   return r.source_page ? (
     <div className="flat">
@@ -106,21 +152,33 @@ function Page({ c, r, zoom = 1, cloak = false }) {
             className={cloak ? "mask" : "underlineWord"}
             style={area}
             aria-label="Reveal highlighted formula"
-            onClick={(e) => e.currentTarget.classList.toggle("lifted")}
+            onClick={(e) => {
+              e.currentTarget.classList.toggle("lifted");
+              e.currentTarget.blur();
+            }}
           />
         ))}
       </div>
     </div>
   ) : (
     <video
+      ref={video}
       key={r.unit_id}
       src={url}
       controls
       preload="metadata"
       onLoadedMetadata={(e) => jump(e.currentTarget)}
-      onTimeUpdate={(e) =>
-        write(c.id + ":timestamp", e.currentTarget.currentTime)
-      }
+      onTimeUpdate={(e) => {
+        const v = e.currentTarget;
+        if (stop.current !== null && v.currentTime >= stop.current) {
+          v.pause();
+          const end = stop.current;
+          stop.current = null;
+          v.currentTime = end;
+        }
+        write(c.id + ":timestamp", v.currentTime);
+        write(c.id + ":media", { uid: r.unit_id, at: v.currentTime });
+      }}
     />
   );
 }
@@ -182,28 +240,26 @@ function Tutor({ c, r }) {
         ))}
       </div>
       <Entry c={c} label="Ask your tutor…" submit={ask} />
-      <details>
-        <summary>Diary · explain from memory</summary>
-        <Entry
-          c={c}
-          label="Find a gap in my reasoning"
-          submit={(s) => ask(s, "diary")}
-        />
-      </details>
+      <Diary key={r.unit_id} c={c} r={r} />
     </aside>
   );
 }
 function Reading({ c, r, openSources, toggleTutor, tutor }) {
   const [zoom, Z] = useState(1),
     [cloak, C] = useState(false),
-    [reveal, R] = useState(read(c.id + ":reveal", false)),
+    [reveal, R] = useState(read(c.id + ":reveal") === r.document_id),
+    [excerpt, play] = useState(() =>
+      sessionStorage.getItem(c.id + ":ear") === r.unit_id ? 1 : 0,
+    ),
     [book, B] = useSaved(c.id + ":bookmarks", []),
     [tip, T] = useSaved(c.id + ":tip:" + r.unit_id, ""),
     [text, X] = useState("");
   const [notes, N] = useSaved(c.id + ":notes:" + r.unit_id, "");
   const refs = c.d.refs.filter((p) => p.document_id === r.document_id),
+    mapped = refs.some((p) => p.concept),
     i = refs.findIndex((p) => p.unit_id === r.unit_id);
   useEffect(() => {
+    sessionStorage.removeItem(c.id + ":ear");
     api(c.id, "owlery/passage/" + r.unit_id)
       .then((v) => X(v.text))
       .catch((e) => c.error(String(e)));
@@ -212,17 +268,33 @@ function Reading({ c, r, openSources, toggleTutor, tutor }) {
     return () => window.removeEventListener("reveal", show);
   }, []);
   function jump(v) {
-    if (["9.75", "9 3/4"].includes(v)) {
+    if (["9.75", "9 3/4", "9¾"].includes(v.trim())) {
       write("express", true);
       const ac = new AudioContext(),
         o = ac.createOscillator(),
         g = ac.createGain();
       o.connect(g);
       g.connect(ac.destination);
+      o.frequency.value = 660;
+      o.frequency.exponentialRampToValueAtTime(990, ac.currentTime + 0.25);
       g.gain.value = 0.04;
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.8);
+      const hiss = ac.createBufferSource();
+      hiss.buffer = ac.createBuffer(
+        1,
+        Math.floor(ac.sampleRate * 0.55),
+        ac.sampleRate,
+      );
+      const noise = hiss.buffer.getChannelData(0);
+      for (let i = 0; i < noise.length; i++)
+        noise[i] =
+          (Math.random() - 0.5) * 0.45 * Math.sin((Math.PI * i) / noise.length);
+      hiss.connect(g);
+      hiss.start();
       o.start();
-      o.stop(ac.currentTime + 0.3);
-      c.error("Express cabin unlocked in Soundscape");
+      o.stop(ac.currentTime + 0.8);
+      o.onended = () => ac.close();
+      c.error("Hogwarts Express Cabin unlocked in Soundscape");
       return;
     }
     const dest = refs.find(
@@ -291,10 +363,10 @@ function Reading({ c, r, openSources, toggleTutor, tutor }) {
           <Bookmark />
         </button>
         <button aria-pressed={cloak} onClick={() => C(!cloak)}>
-          <Glasses /> Cloak
+          <Glasses /> Invisibility Cloak
         </button>
       </div>
-      {!r.source_page && refs.some((p) => p.concept) && (
+      {!r.source_page && mapped && (
         <select
           aria-label="Lecture concepts"
           value={r.concept ? r.unit_id : ""}
@@ -312,7 +384,95 @@ function Reading({ c, r, openSources, toggleTutor, tutor }) {
             ))}
         </select>
       )}
-      <Page c={c} r={r} zoom={zoom} cloak={cloak} />
+      {reveal && (
+        <details className="revelio" open>
+          <summary>Revelio · missed and uncovered</summary>
+          <button
+            onClick={() => {
+              write(c.id + ":reveal", null);
+              R(false);
+            }}
+          >
+            Clear highlights
+          </button>
+          <div className="thread">
+            {refs
+              .filter((p) => {
+                if (
+                  !p.source_page &&
+                  !p.concept &&
+                  mapped &&
+                  !c.d.stats[p.unit_id]?.tests
+                )
+                  return false;
+                const s = c.d.stats[p.unit_id];
+                return (!s?.taught && !s?.tests) || s?.outcome === "missed";
+              })
+              .map((p) => (
+                <button
+                  key={p.unit_id}
+                  className={
+                    c.d.stats[p.unit_id]?.outcome === "missed"
+                      ? "lost"
+                      : "unread"
+                  }
+                  onClick={() => c.P(p.unit_id)}
+                >
+                  {c.d.stats[p.unit_id]?.outcome === "missed"
+                    ? "Missed"
+                    : "Uncovered"}{" "}
+                  · {place(p)}
+                </button>
+              ))}
+          </div>
+        </details>
+      )}
+      <div className={"annotated " + (tip ? "noted" : "")}>
+        <Page c={c} r={r} zoom={zoom} cloak={cloak} excerpt={excerpt} />
+        {tip && (
+          <aside className="margin-ink">
+            <b>Half-Blood Prince’s notes</b>
+            <Rich>{tip}</Rich>
+            <button onClick={() => T("")}>Clear note</button>
+          </aside>
+        )}
+      </div>
+      {!r.source_page && (
+        <details className="ears" open>
+          <summary>Extendable Ear · 30-second clips</summary>
+          <div className="thread">
+            {refs
+              .filter(
+                (p) =>
+                  p.concept ||
+                  c.d.stats[p.unit_id]?.outcome === "missed" ||
+                  p.unit_id === r.unit_id,
+              )
+              .map((p) => (
+                <button
+                  key={p.unit_id}
+                  className={
+                    c.d.stats[p.unit_id]?.outcome === "missed" ? "lost" : ""
+                  }
+                  onClick={() => {
+                    if (p.unit_id === r.unit_id) play((v) => v + 1);
+                    else {
+                      sessionStorage.setItem(c.id + ":ear", p.unit_id);
+                      c.P(p.unit_id);
+                    }
+                  }}
+                >
+                  <Ear />
+                  {c.d.stats[p.unit_id]?.outcome === "missed"
+                    ? "Missed · "
+                    : ""}
+                  {p.concept || "Transcript"} · {clip(p)}
+                </button>
+              ))}
+          </div>
+        </details>
+      )}
+
       <details open={!r.source_page}>
         <summary>
           {r.concept
@@ -339,24 +499,16 @@ function Reading({ c, r, openSources, toggleTutor, tutor }) {
         >
           <Feather /> Margin tip
         </button>
-        <button onClick={() => R(!reveal)}>Revelio</button>
+        <button
+          aria-pressed={reveal}
+          onClick={() => {
+            write(c.id + ":reveal", reveal ? "" : r.document_id);
+            R(!reveal);
+          }}
+        >
+          Revelio
+        </button>
       </div>
-      {tip && <em>{tip}</em>}
-      {reveal && (
-        <div className="thread">
-          {refs
-            .filter(
-              (p) =>
-                !c.d.stats[p.unit_id]?.taught ||
-                c.d.stats[p.unit_id]?.outcome === "missed",
-            )
-            .map((p) => (
-              <button key={p.unit_id} onClick={() => c.P(p.unit_id)}>
-                {place(p)}
-              </button>
-            ))}
-        </div>
-      )}
       <label>
         Notes
         <textarea value={notes} onChange={(e) => N(e.target.value)} />
@@ -367,7 +519,12 @@ function Reading({ c, r, openSources, toggleTutor, tutor }) {
 function Teacher({ c }) {
   const [id, I] = useSaved(c.id + ":lesson", ""),
     [lesson, L] = useState<any>(),
-    [picker, K] = useState(!id),
+    [picker, K] = useState(true),
+    [creating, create] = useState(false),
+    [loading, load] = useState(""),
+    [voice, setVoice] = useState(
+      c.profile.voice === "Silent" ? "silent" : "local",
+    ),
     [mode, M] = useState(
       {
         Structured: "lecture_hall",
@@ -390,12 +547,67 @@ function Teacher({ c }) {
     S(read(c.id + ":seg:" + l.session_id + ":" + l.revision, 0));
     K(false);
   };
-  useEffect(() => {
-    if (id)
-      api(c.id, "sessions/" + id)
-        .then(accept)
-        .catch(() => K(true));
-  }, []);
+  const voices = (
+    <label className="voice-choice">
+      Teacher voice
+      <select value={voice} onChange={(e) => setVoice(e.target.value)}>
+        <option value="local">Local device</option>
+        <option value="silent">Captions only</option>
+        {[
+          ["en-IN-NeerjaNeural", "India · Female · Neerja"],
+          ["en-IN-PrabhatNeural", "India · Male · Prabhat"],
+          ["en-US-JennyNeural", "US · Female · Jenny"],
+          ["en-US-GuyNeural", "US · Male · Guy"],
+          ["en-GB-HollieNeural", "UK · Female · Hollie"],
+          ["en-GB-OliverNeural", "UK · Male · Oliver"],
+        ].map(([v, label]) => (
+          <option value={v} key={v}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <small>
+        Regional accents use Microsoft online speech and send narration text to
+        Microsoft.
+      </small>
+    </label>
+  );
+  async function manage(l, remove = false) {
+    const key = l.session_id;
+    if (
+      remove &&
+      !confirm(
+        "Delete this classroom session and its quiz history? Your original materials will stay in the library.",
+      )
+    )
+      return;
+    load(key);
+    try {
+      if (remove) {
+        const res = await fetch("/api/sessions/" + encodeURIComponent(key), {
+          method: "DELETE",
+          headers: { "X-Study-Session": c.id },
+        });
+        if (!res.ok) throw Error("Could not delete this lesson.");
+        if (key === id) {
+          I("");
+          L(undefined);
+        }
+        for (const k of Object.keys(localStorage))
+          if (
+            ["audio", "seg"].some((t) =>
+              k.startsWith("owl:" + c.id + ":" + t + ":" + key + ":"),
+            )
+          )
+            localStorage.removeItem(k);
+        await c.refresh();
+      } else accept(await api(c.id, "sessions/" + key));
+    } catch (e) {
+      c.error(String(e));
+    } finally {
+      load("");
+    }
+  }
   const send = (type, extra = {}) =>
     c.act(
       {
@@ -408,7 +620,7 @@ function Teacher({ c }) {
       "Preparing the next explanation…",
     );
   useEffect(() => {
-    if (lesson?.phase !== "checkpoint") return;
+    if (picker || lesson?.phase !== "checkpoint") return;
     const timer = setTimeout(() => {
       if (lesson.current_source)
         c.O({
@@ -417,10 +629,16 @@ function Teacher({ c }) {
         });
     }, 90000);
     return () => clearTimeout(timer);
-  }, [lesson?.revision]);
+  }, [lesson?.revision, picker]);
   const text = lesson?.speech[seg] || "",
     r = lesson?.speech_sources[seg];
   const position = c.id + ":audio:" + id + ":" + lesson?.revision + ":" + seg;
+  useEffect(() => {
+    const key = c.id + ":teaching";
+    const source = r?.unit_id || lesson?.current_source?.unit_id;
+    if (!picker && source) sessionStorage.setItem(key, source);
+    return () => sessionStorage.removeItem(key);
+  }, [c.id, picker, r?.unit_id, lesson?.current_source?.unit_id]);
   function next() {
     if (seg + 1 < lesson.speech.length) {
       write(c.id + ":seg:" + id + ":" + lesson.revision, seg + 1);
@@ -428,15 +646,21 @@ function Teacher({ c }) {
     } else if (lesson.available_events.includes("continue")) send("continue");
   }
   useEffect(() => {
-    if (!text || picker || c.profile.voice === "Silent") return;
+    A(false);
+    fall(false);
+    W(0);
+    if (!text || picker || voice === "silent") return;
+    const controller = new AbortController();
+    const player = audio.current;
     let url = "",
       alive = true;
-    fall(false);
     fetch("/api/tutor-speech", {
+      signal: controller.signal,
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Study-Session": c.id },
       body: JSON.stringify({
         text,
+        voice,
         rate:
           c.profile.voice === "Slow"
             ? 0.8
@@ -451,7 +675,10 @@ function Teacher({ c }) {
         if (alive && audio.current) {
           url = URL.createObjectURL(blob);
           audio.current.src = url;
-          audio.current.currentTime = read(position, 0);
+          audio.current.currentTime = read(
+            position + ":" + voice,
+            read(position, 0),
+          );
           audio.current.play().catch(() => {});
         }
       })
@@ -460,15 +687,79 @@ function Teacher({ c }) {
       });
     return () => {
       alive = false;
+      controller.abort();
+      player?.pause();
+      player?.removeAttribute("src");
+      player?.load();
       window.speechSynthesis?.cancel();
       URL.revokeObjectURL(url);
     };
-  }, [position, text, picker]);
+  }, [position, text, picker, voice]);
+  if (picker && !creating)
+    return (
+      <section className="class-library">
+        <h1 className="ribbon">Your classrooms</h1>
+        <div className="paper stack">
+          <div className="spread">
+            <h2>Saved lessons</h2>
+            <button
+              className="primary"
+              disabled={!!loading}
+              onClick={() => create(true)}
+            >
+              + New classroom session
+            </button>
+          </div>
+          {voices}
+          {!c.d.lessons.length && (
+            <p>
+              Choose a classroom to begin your first lesson. Your place will be
+              saved here.
+            </p>
+          )}
+          {c.d.lessons.map((l) => {
+            const i = modes.indexOf(l.environment);
+            const first = c.d.refs.find(
+              (r) => r.document_id === l.document_ids[0],
+            );
+            return (
+              <article key={l.session_id} className="lesson-row">
+                <span className={"portrait m" + instructor(i).art} />
+                <div>
+                  <b>
+                    {titles[i]}{" "}
+                    {c.lore === "hogwarts" && " · " + instructor(i).person} ·{" "}
+                    {sourceTitle(first?.source_name) || "Lesson"}
+                    {l.document_ids.length > 1
+                      ? " + " + (l.document_ids.length - 1)
+                      : ""}
+                  </b>
+                  <small>
+                    {new Date(l.created_at).toLocaleString()} · {l.completed}/
+                    {l.topics} topics
+                  </small>
+                </div>
+                <button disabled={!!loading} onClick={() => manage(l)}>
+                  {loading === l.session_id
+                    ? "Please wait…"
+                    : l.phase === "ended"
+                      ? "Review"
+                      : "Resume"}
+                </button>
+                <button disabled={!!loading} onClick={() => manage(l, true)}>
+                  Delete
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    );
   if (picker)
     return (
       <>
         <h1 className="ribbon">Choose your classroom</h1>
-        <div className="grid3">
+        <div className="grid3 classroom-list">
           {titles.map((title, i) => (
             <motion.button
               whileHover={{ y: -4 }}
@@ -477,22 +768,12 @@ function Teacher({ c }) {
               key={title}
               onClick={() => M(modes[i])}
             >
-              <div className={"class-art hall-" + i} />
+              <div className={"class-art hall-" + i}>
+                <span className={"portrait m" + instructor(i).art} />
+              </div>
               <h2>{title}</h2>
-              {c.lore === "hogwarts" && (
-                <p>
-                  {
-                    [
-                      "Transfiguration Hall",
-                      "Professor’s Study",
-                      "The Three Broomsticks",
-                      "Clocktower Vault",
-                      "Hagrid’s Hut",
-                      "Headmaster’s Office",
-                    ][i]
-                  }
-                </p>
-              )}
+              <small>{rooms[i]}</small>
+              {c.lore === "hogwarts" && <p>{instructor(i).person}</p>}
               {
                 [
                   "Formal lectures · slides · concepts",
@@ -506,8 +787,9 @@ function Teacher({ c }) {
             </motion.button>
           ))}
         </div>
-        <div className="paper row">
-          <button onClick={() => c.go("Workspace")}>Back</button>
+        <div className="paper row class-actions">
+          <button onClick={() => create(false)}>Saved lessons</button>
+          {voices}
           <button
             className="primary"
             disabled={!!c.busy}
@@ -527,20 +809,16 @@ function Teacher({ c }) {
           >
             Start {titles[modes.indexOf(mode)]}
           </button>
-          {c.d.lessons.map((l) => (
-            <button
-              key={l.session_id}
-              onClick={() => api(c.id, "sessions/" + l.session_id).then(accept)}
-            >
-              Resume · {l.completed}/{l.topics} topics
-            </button>
-          ))}
         </div>
       </>
     );
-  if (!lesson) return <p className="paper">Resuming your lesson…</p>;
+  if (!lesson)
+    return (
+      <Loading line="Spinning the Time-Turner back to where you stopped…" />
+    );
+  const index = modes.indexOf(lesson.environment);
   return (
-    <div className="teacher">
+    <div className={"teacher mode-" + index}>
       <section className="wood stack">
         <div className="spread">
           <h2>
@@ -548,15 +826,28 @@ function Teacher({ c }) {
           </h2>
           <button onClick={() => c.F(!c.focus)}>Focus</button>
         </div>
+        {index === 3 && <Sprint session={id} />}
         {r && <Page c={c} r={r} />}
-        {cc && (
-          <div className="paper">
+        {(cc || voice === "silent" || fallback) && (
+          <div
+            key={position}
+            className={"paper " + (index === 0 ? "chalk" : "")}
+          >
             {text.split(" ").map((s, i) => (
-              <span key={i} className={i === word && speaking ? "lit" : ""}>
+              <span
+                key={i}
+                style={{ animationDelay: Math.min(i * 0.07, 3) + "s" }}
+                className={i === word && speaking ? "lit" : ""}
+              >
                 {s}{" "}
               </span>
             ))}
           </div>
+        )}
+        {fallback && (
+          <p role="alert">
+            Voice unavailable. Try local speech or use the browser voice.
+          </p>
         )}
         {fallback && (
           <button
@@ -585,26 +876,33 @@ function Teacher({ c }) {
           </button>
         )}
         <audio
-          hidden={fallback || c.profile.voice === "Silent"}
+          hidden={fallback || voice === "silent"}
           ref={audio}
           controls
           onPlay={() => A(true)}
           onPause={() => A(false)}
           onTimeUpdate={(e) => {
             const a = e.currentTarget;
-            write(position, a.currentTime);
+            if (a.currentSrc && !a.ended)
+              write(position + ":" + voice, a.currentTime);
             W(
               Math.floor((a.currentTime / a.duration) * text.split(" ").length),
             );
           }}
           onEnded={() => {
-            write(position, 0);
+            write(position + ":" + voice, 0);
             if (lesson.phase === "explaining" || lesson.phase === "opening")
               next();
           }}
         />
         <div className="row">
-          <button disabled={!seg} onClick={() => S(seg - 1)}>
+          <button
+            disabled={!seg}
+            onClick={() => {
+              write(c.id + ":seg:" + id + ":" + lesson.revision, seg - 1);
+              S(seg - 1);
+            }}
+          >
             Previous
           </button>
           <button onClick={() => C(!cc)}>CC</button>
@@ -672,7 +970,14 @@ function Teacher({ c }) {
         />
       </section>
       <aside className="paper stack">
-        <Mentor c={c} speaking={speaking} />
+        <div className={"decor class-art hall-" + index}>
+          <b>{rooms[index]}</b>
+        </div>
+        <Mentor
+          c={c}
+          speaking={speaking}
+          classroom={modes.indexOf(lesson.environment)}
+        />
         <h2>{speaking ? "Speaking…" : "Lesson outline"}</h2>
         {lesson.outline.map((t) => (
           <button
@@ -701,11 +1006,19 @@ function Teacher({ c }) {
         >
           {titles.map((t, i) => (
             <option key={t} value={modes[i]}>
-              {t}
+              {t} · {rooms[i]}
             </option>
           ))}
         </select>
-        <button onClick={() => K(true)}>Choose classroom</button>
+        {voices}
+        <button
+          onClick={() => {
+            create(false);
+            K(true);
+          }}
+        >
+          Saved lessons
+        </button>
         <button onClick={() => c.go("Practice Hall")}>Practice Hall</button>
       </aside>
     </div>
@@ -728,7 +1041,17 @@ export default function Desk({ c, teacher }) {
     if (visits.length === 5 && new Set(visits).size === 2 && c.ref)
       c.O({ uid: c.ref.unit_id, text: "Return to " + place(c.ref) });
   }, [c.ref?.unit_id]);
-  if (teacher && c.ref) return <Teacher c={c} />;
+  if (teacher)
+    return c.ref ? (
+      <Teacher c={c} />
+    ) : (
+      <section className="paper stack">
+        <h1>Your classrooms</h1>
+        <button onClick={() => c.M("add")}>
+          Add materials to start a lesson
+        </button>
+      </section>
+    );
   const docs = Array.from(
     new Map(c.d.refs.map((r) => [r.document_id, r])).values(),
   ) as any[];

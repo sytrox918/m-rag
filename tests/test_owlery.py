@@ -50,3 +50,40 @@ class OwleryRoutes(unittest.TestCase):
         self.assertEqual(public["exercise"], {"question": "First?"})
         self.assertEqual(public["probe"], {"question": "Second?"})
         self.assertEqual(activity["probe"]["expected"], "b")
+
+    def test_howler_counts_distinct_consecutive_days_and_reset_is_scoped(self):
+        from datetime import date, timedelta
+        from api import owlery
+        today = date.today()
+        plan = dict(events=[], skipped={}, activity=dict(ref=dict(unit_id="a")),
+                    skip_streak={"a":dict(date=(today-timedelta(days=1)).isoformat(),days=2),
+                                 "b":dict(date=(today-timedelta(days=2)).isoformat(),days=3)})
+        with patch.object(owlery.coach, "load", return_value=(4, plan)), \
+             patch.object(owlery.coach, "save"), \
+             patch.object(owlery.studio, "profiles", return_value=[]), \
+             patch.object(owlery.library_service, "library", return_value={}), \
+             patch.object(owlery.material, "sources", return_value=[dict(unit_id=k) for k in "ab"]):
+            for uid in "aab":
+                owlery.run(dict(op="skip", uid=uid, revision=4))
+            self.assertEqual(plan["skip_streak"]["a"]["days"], 3)
+            self.assertEqual(plan["skip_streak"]["b"]["days"], 1)
+            owlery.run(dict(op="reset", uid="a", revision=4))
+            self.assertNotIn("a", plan["skipped"])
+            self.assertEqual(list(plan["skip_streak"]), ["b"])
+
+    def test_pensieve_rechecks_after_teaching_before_one_save(self):
+        from api import owlery
+        plan = dict(activity=dict(stage="probe"))
+        def advance(p, action, answer=None):
+            if action=="teach":
+                p["activity"].update(stage="teaching", explanation="Try a diagram.")
+            elif action=="ask" and p["activity"]["stage"]=="teaching":
+                p["activity"].update(stage="question",exercise=dict(question="A fresh check?",answer="key"))
+        with patch.object(owlery.coach, "load", return_value=(4, plan)), \
+             patch.object(owlery.coach, "save") as save, \
+             patch.object(owlery.coach, "advance", side_effect=advance):
+            result = owlery.run(dict(op="advance", revision=4, action="teach", fresh=True, answer="first"))
+        save.assert_called_once()
+        self.assertEqual(result["stage"], "question")
+        self.assertEqual(result["explanation"], "Try a diagram.")
+        self.assertEqual(result["exercise"], dict(question="A fresh check?"))

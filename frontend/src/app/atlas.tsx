@@ -33,6 +33,12 @@ function Progress({ c }) {
     stats = assigned.map((u) => d.stats[u] || {}),
     correct = stats.reduce((a, s) => a + (s.correct || 0), 0),
     tests = stats.reduce((a, s) => a + (s.tests || 0), 0);
+  const missing = assigned.filter(
+    (u) => !d.stats[u]?.taught && !d.stats[u]?.tests,
+  );
+  const wins = log.filter(
+    (e) => e.correct && Date.now() - e.at < 604800000,
+  ).length;
   const weak = assigned.filter((u) => d.stats[u]?.outcome === "missed");
   const days = Array.from({ length: 7 }, (_, i) => {
     let date = new Date();
@@ -48,6 +54,17 @@ function Progress({ c }) {
     if (event.mastery >= 0.9 && !minted.has(event.node))
       minted.set(event.node, event.at);
   }
+  const weeklyCards = [...minted.values()].filter(
+    (t) => Date.now() - t * 1000 < 604800000,
+  ).length;
+  const [index, change] = useState(0);
+  const deck = keys.filter((k) => minted.has(k) || nodes[k].mastery >= 0.9);
+  const frog = deck[index % deck.length];
+  const formula =
+    frog &&
+    [nodes[frog].mechanism, nodes[frog].evidence]
+      .join("\n")
+      .match(/(?:^|[.\n])([^\n.]{0,60}(?:=|≈|∝|×|÷|→)[^\n.]{1,90})/)?.[1];
   const cursor = new Date();
   const studied = () => read(id + ":time:" + cursor.toDateString(), 0) > 0;
   if (!studied()) cursor.setDate(cursor.getDate() - 1);
@@ -123,7 +140,9 @@ function Progress({ c }) {
             })}
           </div>
           <section className="progress-overview">
-            <article className="paper stack">
+            <article
+              className={"paper stack mastery-scroll " + (mirror ? "wish" : "")}
+            >
               <h2>Mastery by source</h2>
               {docs.map((doc) => {
                 const a = keys.filter((k) => nodes[k].ref.document_id === doc),
@@ -158,11 +177,15 @@ function Progress({ c }) {
                               key={k}
                               onClick={() => {
                                 write(id + ":node", k);
+                                sessionStorage.setItem(id + ":mapTarget", k);
                                 c.go("Marauder’s Map");
                               }}
                             >
                               <span>{nodes[k].title}</span>
-                              <b>{mirror ? 100 : mastery(k)}%</b>
+                              <b>
+                                {mirror ? 100 : mastery(k)}% ·{" "}
+                                {grade(mirror ? 100 : mastery(k))}
+                              </b>
                               <progress
                                 value={mirror ? 100 : mastery(k)}
                                 max={100}
@@ -176,14 +199,22 @@ function Progress({ c }) {
                 );
               })}
               <button
+                className="mirror"
+                title="Mirror of Erised"
+                aria-label="Mirror of Erised"
                 onClick={() => {
                   M(true);
-                  setTimeout(() => M(false), 2400);
+                  setTimeout(() => M(false), 3500);
                 }}
               >
-                Mirror of Erised
+                ✧
               </button>
-              {mirror && <em>Your wish, just for a moment…</em>}
+              {mirror && (
+                <em role="status" className="wish-note">
+                  It shows us nothing more or less than the deepest desire of
+                  our hearts... now back to Optimization.
+                </em>
+              )}
             </article>
             <div className="weekly-column">
               <article className="paper stack">
@@ -223,14 +254,14 @@ function Progress({ c }) {
           <h2>House Cup</h2>
           <div className="cups">
             {["Mastered", "Learning", "Reviewing"].map((x, i) => {
-              const count = keys.filter((k) =>
+              const count = stats.filter((s) =>
                 i === 0
-                  ? mastery(k) >= 75 && vals(k).outcome !== "missed"
+                  ? s.outcome === "correct"
                   : i === 1
-                    ? mastery(k) < 75 && vals(k).outcome !== "missed"
-                    : vals(k).outcome === "missed",
+                    ? s.taught && !s.tests
+                    : s.outcome === "missed",
               ).length;
-              const fill = percent(count, keys.length);
+              const fill = percent(count, stats.length);
               return (
                 <div key={x}>
                   <svg viewBox="0 0 70 94" aria-hidden="true">
@@ -262,6 +293,19 @@ function Progress({ c }) {
                       strokeLinecap="round"
                       strokeWidth="8"
                     />
+                    {Array.from({ length: Math.min(count, 21) }, (_, j) => (
+                      <circle
+                        key={j}
+                        cx={20 + (j % 6) * 6}
+                        cy={79 - Math.floor(j / 6) * 6}
+                        r="2.6"
+                        fill={["#84f99b", "#77cbff", "#ffc08c"][i]}
+                        stroke="#713f16"
+                        strokeWidth=".65"
+                        className="hour-gem"
+                        style={{ animationDelay: j * 0.06 + "s" }}
+                      />
+                    ))}
                   </svg>
                   <b>{count}</b>
                   {x}
@@ -273,45 +317,79 @@ function Progress({ c }) {
             <span aria-hidden="true">
               <i style={{ height: Math.min(100, (streak * 100) / 7) + "%" }} />
             </span>
-            Felix Felicis · {streak} day streak
+            Felix Felicis · {streak}-day streak
           </div>
-          <h3>Mastery cards</h3>
-          <small>Reach 90% mastery on a concept to earn its card.</small>
-          {keys
-            .filter((k) => minted.has(k) || nodes[k].mastery >= 0.9)
-            .map((k) => (
-              <details className="card" key={k}>
-                <summary>{nodes[k].title}</summary>
-                {minted.has(k) && (
+          <h3>Chocolate Frog mastery cards · {deck.length}</h3>
+          {frog ? (
+            <>
+              <div className="frog-card" key={frog}>
+                <small>O · Outstanding</small>
+                <h2>{nodes[frog].title}</h2>
+                {formula && <strong>{formula}</strong>}
+                <p>{nodes[frog].mechanism?.split(/(?<=[.!?])\s/)[0]}</p>
+                {minted.has(frog) && (
                   <small>
                     Earned{" "}
-                    {new Date(minted.get(k)! * 1000).toLocaleDateString()}
+                    {new Date(minted.get(frog)! * 1000).toLocaleDateString()}
                   </small>
                 )}
-                <Rich>{nodes[k].mechanism}</Rich>
-              </details>
-            ))}
+              </div>
+              <div className="spread">
+                <button
+                  onClick={() =>
+                    change((index + deck.length - 1) % deck.length)
+                  }
+                >
+                  ← Previous
+                </button>
+                <button onClick={() => c.visit(nodes[frog].ref.unit_id)}>
+                  Source
+                </button>
+                <button onClick={() => change((index + 1) % deck.length)}>
+                  Next →
+                </button>
+              </div>
+            </>
+          ) : (
+            <small>Reach 90% mastery to earn an octagonal card.</small>
+          )}
         </article>
       )}
       {paper && (
         <Modal title="The Daily Prophet" close={() => P(false)}>
-          <h2>{minutes} minutes at the academy</h2>
-          <p>
-            {
-              log.filter((e) => e.correct && Date.now() - e.at < 604800000)
-                .length
-            }{" "}
-            successful practice answers this week.
-          </p>
-          <h3>Missing passages</h3>
-          {assigned
-            .filter((u) => !d.stats[u]?.taught)
-            .slice(0, 12)
-            .map((u) => (
-              <button key={u} onClick={() => c.visit(u)}>
-                {place(d.refs.find((r) => r.unit_id === u))}
-              </button>
-            ))}
+          <div className="chronicle">
+            <header>Weekly edition · {new Date().toLocaleDateString()}</header>
+            <div className="front-page">
+              <div className="owl decor" aria-hidden />
+              <div>
+                <h2>
+                  {minutes} {minutes === 1 ? "minute" : "minutes"} at the
+                  academy
+                </h2>
+                <p>
+                  {wins} successful {wins === 1 ? "answer" : "answers"} this
+                  week · {streak}-day streak
+                </p>
+                <p>
+                  {weeklyCards} new Chocolate Frog{" "}
+                  {weeklyCards === 1 ? "card" : "cards"} · {deck.length} in your
+                  collection
+                </p>
+              </div>
+            </div>
+            <h3>Classifieds · Missing Passages ({missing.length})</h3>
+            {missing.length ? (
+              <div className="classifieds">
+                {missing.map((u) => (
+                  <button key={u} onClick={() => c.visit(u)}>
+                    {place(d.refs.find((r) => r.unit_id === u))}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p>All assigned material accounted for.</p>
+            )}
+          </div>
         </Modal>
       )}
     </>

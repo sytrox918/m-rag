@@ -1,0 +1,554 @@
+﻿/* Folded map and candlelit writing desk */
+.shell.room-map:not(.focus):has(.map-ritual)::before {
+  background:
+    linear-gradient(#24100550, transparent 33%, #1907022e),
+    url(/map-desk.webp) center bottom/100% calc(100% - 60px) no-repeat,
+    #2c130b;
+}
+.shell.room-map:has(.map-ritual) {
+  padding-bottom: 0;
+}
+.shell.room-map:has(.map-ritual) :is(.portrait-frame, .candles) {
+  display: none;
+}
+.shell.room-map main:has(.map-ritual) {
+  padding-top: 16px;
+}
+.shell.room-map .study-views.wood {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 18px;
+}
+.map-ritual {
+  --stage: max(460px, calc(100dvh - 164px));
+  --book: clamp(211px, min(68vw, (var(--stage) - 149px) * 0.66667), 500px);
+  position: relative;
+  min-height: var(--stage);
+  isolation: isolate;
+}
+.map-lid {
+  height: var(--stage);
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 25px;
+  padding: 8px 0 24px;
+}
+.folio-scene {
+  perspective: 1550px;
+  width: var(--book);
+  aspect-ratio: 2/3;
+  position: relative;
+  flex: none;
+}
+.map-lid .folio-cover {
+  transform-style: preserve-3d;
+  transform: rotateZ(-1.75deg);
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: #e6bd7e url(/castle-plan.webp) center / 200% 100%;
+  border-radius: 3px;
+  box-shadow:
+    0 2px 0 #c58a54,
+    1px 3px 0 #754820,
+    0 5px 0 #c7965e,
+    -1px 6px 0 #a67242,
+    2px 8px 1px #532e11,
+    0 12px 15px #140801ad,
+    12px 24px 37px #100300ad;
+  transition: transform 0.42s;
+}
+.map-ritual[data-phase="sealed"] .folio-cover:hover {
+  transform: translateY(-4px) rotateZ(-0.7deg);
+}
+.map-lid .folio-cover:focus-visible {
+  outline: 3px solid #f8d492;
+  outline-offset: 8px;
+}
+.folio-leaf {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 50.05%;
+  height: 100%;
+  transform-origin: left;
+  transform-style: preserve-3d;
+  --edge: 0%;
+  --turn: -180deg;
+  --sheen: 90deg;
+}
+.right-leaf {
+  left: auto;
+  right: 0;
+  transform-origin: right;
+  --edge: 100%;
+  --turn: 180deg;
+  --sheen: -90deg;
+}
+.folio-leaf:before,
+.folio-leaf:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      var(--sheen),
+      #48200630,
+      transparent 3%,
+      #fff2cd1f 44%,
+      #511f0716 49%,
+      #ffedbf48 51%,
+      transparent 62%,
+      transparent 93%,
+      #70291433 99%,
+      #44130399
+    ),
+    url(/map-cover.webp) var(--edge) center / 200% 100%;
+  backface-visibility: hidden;
+  box-shadow: inset 0 0 9px #732f0842;
+  border-radius: 3px;
+}
+.folio-leaf:after {
+  background:
+    linear-gradient(
+      var(--sheen),
+      #83542b30,
+      transparent 8%,
+      transparent 82%,
+      #43190436
+    ),
+    url(/castle-plan.webp) var(--edge) center / 400% 100%;
+  transform: rotateY(180deg);
+}
+.folio-glint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    #fffce8,
+    #fddb97cc 20%,
+    #ffcd671f 75%,
+    transparent
+  );
+  opacity: 0;
+  transform: translateZ(3px) scale(0.08);
+}
+.map-invocation {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.map-lid .map-spell {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  min-width: min(310px, 85vw);
+  padding: 15px 32px 12px;
+  font: 600 23px/1.1 var(--font-serif);
+  color: #fff0be;
+  text-shadow: 0 2px 2px #320f03;
+  background: url(/grain.svg), linear-gradient(#a03f2f, #731b17 72%, #4e130e);
+  border: 1px solid #ffe7ac;
+  box-shadow:
+    0 0 0 2px #5c2e15,
+    0 0 0 3px #c28c41,
+    inset 0 0 0 3px #561410,
+    inset 0 0 0 4px #dfa960,
+    0 6px 14px #1006009e;
+  border-radius: 6px;
+  transition:
+    filter 0.22s,
+    translate 0.22s;
+}
+.map-spell svg {
+  width: 22px;
+  height: 22px;
+  margin-top: -3px;
+  color: #ffda83;
+}
+.map-spell:before,
+.map-spell:after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  background: #f5c880;
+  rotate: 45deg;
+}
+.map-spell:after {
+  left: auto;
+  right: 12px;
+}
+.map-lid .map-spell:hover {
+  filter: brightness(1.2) drop-shadow(0 0 10px #d0953580);
+  translate: 0 -2px;
+}
+.map-timeout,
+.map-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  flex: none;
+}
+.map-timeout {
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffebc2;
+  text-shadow: 0 1px 3px #140700;
+}
+.map-timeout svg {
+  width: 16px;
+  height: 16px;
+  color: #efbe6e;
+}
+.map-ritual .map-timeout select {
+  background: #311b10db;
+  color: #ffdf9e;
+  width: auto;
+  min-height: 32px;
+  font: 500 13px var(--font-sans);
+  border: 1px solid #bd915c;
+  border-radius: 5px;
+  cursor: pointer;
+  padding: 5px 6px;
+  color-scheme: dark;
+}
+.map-controls .map-timeout span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.mapbar.wood .map-controls .close-map {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  text-wrap: nowrap;
+}
+.map-expired {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  padding: 7px 12px;
+  background: #21110de8;
+  border-radius: 4px;
+  color: #ffe7ba;
+  font-size: 13px;
+  animation: folded-notice 4s forwards;
+  pointer-events: none;
+}
+@keyframes folded-notice {
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.focus .map-timeout {
+  color: var(--ink);
+  text-shadow: none;
+}
+.focus .mapbar .map-timeout select {
+  background: white;
+  color: var(--ink);
+  color-scheme: light;
+}
+@media (max-width: 1100px) {
+  .map-ritual .mapbar.wood {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .map-ritual .mapbar .finder {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .map-ritual .mapbar h1 {
+    flex: none;
+  }
+  .map-controls .close-map svg {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .map-ritual .mapbar.wood {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .map-ritual .mapbar .map-controls {
+    grid-column: 2;
+  }
+  .map-ritual .mapbar .finder {
+    width: 100%;
+  }
+  .map-controls .map-timeout svg {
+    display: none;
+  }
+  .shell.room-map:not(.focus):has(.map-ritual)::before {
+    background-size: auto, cover, auto;
+  }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .room-map:not(.focus) .map-ritual::before,
+  .room-map:not(.focus) .map-ritual::after {
+    content: "";
+    position: fixed;
+    top: 100px;
+    bottom: 0;
+    width: clamp(84px, 22vw, 174px);
+    pointer-events: none;
+    background: url(/map-desk.webp) left bottom / auto 100% no-repeat;
+    mask-image: linear-gradient(90deg, black 8%, transparent 98%);
+    z-index: -1;
+  }
+  .room-map:not(.focus) .map-ritual::before {
+    left: -6vw;
+  }
+  .room-map:not(.focus) .map-ritual::after {
+    right: -6vw;
+    background-position: right bottom;
+    mask-image: linear-gradient(-90deg, black 8%, transparent 98%);
+  }
+}
+@media (max-width: 720px) {
+  .map-ritual {
+    --stage: max(445px, calc(100svh - 208px));
+  }
+  .map-ritual .mapbar h1 {
+    font-size: clamp(15px, 4.3vw, 20px);
+  }
+  .map-controls {
+    gap: 6px;
+  }
+  .map-controls .map-timeout select {
+    font-size: 12px;
+    width: 94px;
+    padding-inline: 2px;
+  }
+  .map-ritual .map-controls .close-map {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .map-lid {
+    gap: 23px;
+    padding-bottom: 18px;
+  }
+  .map-lid .map-spell {
+    min-width: min(270px, 85vw);
+    font-size: 21px;
+  }
+  .map-expired {
+    top: 0;
+    right: auto;
+  }
+}
+@media (max-width: 374px) {
+  .map-ritual .mapbar.wood {
+    grid-template-columns: 1fr 1fr;
+  }
+  .map-ritual .mapbar h1,
+  .map-ritual .mapbar .map-controls {
+    grid-column: 1/-1;
+    text-align: center;
+  }
+}
+
+/* The outside faces rotate around the paper's edges. The reverse sides line up with the castle plan. */
+.map-ritual:is([data-phase="opening"], [data-phase="closing"]) {
+  --duration: 1650ms;
+  --direction: normal;
+  overflow: clip;
+  overflow-clip-margin: 12px;
+}
+.map-ritual[data-phase="closing"] {
+  --duration: 950ms;
+  --direction: reverse;
+}
+.map-ritual:is([data-phase="opening"], [data-phase="closing"])
+  :is(
+    .folio-cover,
+    .folio-leaf,
+    .folio-scene,
+    .map-invocation,
+    .revealed-map,
+    .folio-glint,
+    .react-flow,
+    .mapbar,
+    .dossier,
+    .map-oath,
+    .legend
+  ) {
+  animation: var(--ritual) var(--duration) cubic-bezier(0.4, 0, 0.2, 1)
+    var(--direction) both;
+}
+.folio-cover {
+  --ritual: straighten;
+}
+.folio-scene {
+  --ritual: paper-lift;
+}
+.folio-leaf {
+  --ritual: paper-hinge;
+}
+.map-invocation {
+  --ritual: spell-away;
+}
+.revealed-map {
+  --ritual: unfurl;
+}
+.folio-glint {
+  --ritual: wand-light;
+}
+.revealed-map :is(.mapbar, .dossier, .map-oath, .legend) {
+  --ritual: ink-reveal;
+}
+.revealed-map .react-flow {
+  --ritual: chart-paths;
+}
+.folio-track {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: #54270d;
+}
+.folio-track path {
+  opacity: 0;
+  animation: wet-ink 465ms ease-out both;
+}
+@keyframes wet-ink {
+  0% {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  22%,
+  75% {
+    opacity: 0.98;
+    filter: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes straighten {
+  0% {
+    transform: rotateZ(-1.75deg);
+  }
+  30%,
+  100% {
+    transform: rotateZ(0);
+  }
+}
+@keyframes paper-lift {
+  0%,
+  20% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  51% {
+    opacity: 1;
+    transform: translateY(4%);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translateY(7%);
+  }
+}
+@keyframes paper-hinge {
+  0%,
+  12% {
+    transform: rotateY(0deg);
+  }
+  57%,
+  100% {
+    transform: rotateY(var(--turn));
+  }
+}
+@keyframes wand-light {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.96;
+    transform: translateZ(4px) scale(0.16);
+  }
+  24%,
+  100% {
+    opacity: 0;
+    transform: translateZ(4px) scale(1);
+  }
+}
+@keyframes spell-away {
+  0% {
+    opacity: 1;
+  }
+  19%,
+  100% {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes unfurl {
+  0%,
+  43% {
+    opacity: 0;
+    clip-path: inset(6% 38% 6% 38%);
+  }
+  60% {
+    opacity: 1;
+    clip-path: inset(3% 26%);
+  }
+  82%,
+  100% {
+    opacity: 1;
+    clip-path: inset(-12px);
+  }
+}
+@keyframes chart-paths {
+  0%,
+  57% {
+    opacity: 0;
+    filter: blur(5px) sepia(1);
+    clip-path: circle(0% at 50% 50%);
+  }
+  90%,
+  100% {
+    opacity: 1;
+    filter: none;
+    clip-path: circle(80% at 50% 50%);
+  }
+}
+@keyframes ink-reveal {
+  0%,
+  70% {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-ritual[data-phase] * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

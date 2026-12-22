@@ -50,6 +50,8 @@ class Submission(Input):
 
 
 class Speech(Input):
+    voice: Literal["local", "en-IN-NeerjaNeural", "en-IN-PrabhatNeural", "en-US-JennyNeural",
+                   "en-US-GuyNeural", "en-GB-HollieNeural", "en-GB-OliverNeural"] = "local"
     text: str = Field(min_length=1, max_length=3000)
     rate: float = Field(default=1, ge=0.5, le=2)
 

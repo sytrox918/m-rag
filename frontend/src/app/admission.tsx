@@ -44,8 +44,50 @@ export function mentorIndex(profile) {
   );
   return index < 0 ? 1 : index;
 }
-export function Mentor({ c, speaking = false }) {
+const faculty = [
+  {
+    name: "Lecture Hall",
+    person: "Professor McGonagall",
+    art: 0,
+    tip: "Precision first. Check each step against the source.",
+  },
+  {
+    name: "Private Tutor",
+    person: "Professor Lupin",
+    art: 2,
+    tip: "Let’s try one small example together.",
+  },
+  {
+    name: "Study Café",
+    person: "Hermione Granger",
+    art: 3,
+    tip: "Try putting the book away and explaining the idea in your own words.",
+  },
+  {
+    name: "Exam Sprint",
+    person: "Professor Snape",
+    art: 4,
+    tip: "Read the question twice. Which detail changes your answer?",
+  },
+  {
+    name: "ELI5",
+    person: "Rubeus Hagrid",
+    art: 5,
+    tip: "Start with something familiar. What does it remind you of?",
+  },
+  {
+    name: "Socratic",
+    person: "Professor Dumbledore",
+    art: 1,
+    tip: "What would change if you reversed your assumption?",
+  },
+];
+export function instructor(index: number) {
+  return faculty[index] || faculty[1];
+}
+export function Mentor({ c, speaking = false, classroom = -1 }) {
   const [quote, setQuote] = useState(false);
+  const teacher = faculty[classroom];
   const index = mentorIndex(c.profile),
     mentor = mentors[index];
   return (
@@ -54,23 +96,24 @@ export function Mentor({ c, speaking = false }) {
       onClick={() => setQuote(!quote)}
       aria-pressed={quote}
     >
-      <span className={"portrait m" + index} />
+      <span className={"portrait m" + (teacher?.art ?? index)} />
       <span>
         <strong>
           {c.lore === "hogwarts"
-            ? "Professor " + mentor.professor
-            : mentor.name}
+            ? (teacher?.person ?? "Professor " + mentor.professor)
+            : (teacher?.name ?? mentor.name)}
         </strong>
         <small>
           {quote
-            ? [
+            ? (teacher?.tip ??
+              [
                 "Precision first. Check each step against the source.",
                 "What would change if you reversed your assumption?",
                 "Try explaining it with something you use every day.",
-              ][index]
+              ][index])
             : speaking
               ? "Speaking…"
-              : mentor.description}
+              : (teacher?.name ?? mentor.description)}
         </small>
       </span>
     </button>
@@ -247,7 +290,11 @@ export default function Wizard({ c, add = false }) {
         }
       }
       for (const file of files) {
-        B("Packing " + file.name);
+        B(
+          file.name.toLowerCase().endsWith(".pdf")
+            ? "Negotiating with Madam Pince in the Library…"
+            : "Packing " + file.name,
+        );
         const fd = new FormData();
         fd.append("media", file);
         await api(key, "upload-media", fd);

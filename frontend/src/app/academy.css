@@ -1017,3 +1017,211 @@
     grid-column: 1/-1;
   }
 }
+
+/* Radix portals sit beside the themed shell. */
+body:has(.shell.nox) .modal.paper {
+  background: linear-gradient(140deg, #302c2b, #1d2026);
+  color: #f8ebd1;
+  border-color: #ddaf6e;
+}
+body:has(.shell.nox)
+  .modal.paper
+  :is(input:not([type="checkbox"]), select, textarea),
+.nox .paper .voice-choice select,
+.nox .library-chat input {
+  background: #14171c;
+  color: #fff4de;
+  border-color: #9d815a;
+}
+body:has(.shell.nox) .modal.paper input::placeholder,
+.nox .library-chat input::placeholder {
+  color: #c9bda9;
+}
+body:has(.shell.nox) .modal.paper button:not(.primary, .gold) {
+  color: #ffebcc;
+  background: #41362f;
+  border-color: #8d7151;
+}
+body:has(.shell.nox) .modal.paper button:not(.primary, .gold):hover {
+  background: #5c4836;
+}
+body:has(.shell.nox) .modal.paper h2 {
+  color: #ffda96;
+}
+.modal:has(.wand-results) input {
+  width: 100%;
+  margin: 14px auto;
+}
+.wand-results button {
+  text-align: left;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.class-library,
+.library-chat {
+  max-width: 900px;
+  margin: auto;
+}
+.class-library .paper,
+.library-chat {
+  padding: clamp(18px, 3vw, 36px);
+}
+.lesson-row {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: 68px 1fr auto auto;
+  border-top: 1px solid var(--edge);
+  padding-top: 15px;
+}
+.lesson-row small,
+.voice-choice small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.voice-choice {
+  display: block;
+  font-weight: 600;
+  max-width: 440px;
+}
+.voice-choice select {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+}
+.scene .class-art {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  overflow: hidden;
+}
+.scene .portrait {
+  height: 94%;
+  filter: drop-shadow(0 0 10px #ffce7f99);
+}
+.scene:nth-child(even) .portrait {
+  transform: scaleX(-1);
+}
+.chat-log {
+  min-height: 260px;
+  height: clamp(260px, 43dvh, 620px);
+  overflow: auto;
+  padding: 6px 12px 12px 0;
+}
+.chat-log article {
+  margin: 14px 0;
+  line-height: 1.55;
+}
+.chat-log .user {
+  background: #225649;
+  color: #fff7dd;
+  border-radius: 12px 12px 2px 12px;
+  margin-left: auto;
+  width: fit-content;
+  max-width: 85%;
+  padding: 10px 16px;
+}
+.welcome-chat {
+  text-align: center;
+  max-width: 500px;
+  margin: 7vh auto;
+  line-height: 1.6;
+}
+.welcome-chat svg {
+  width: 48px;
+  height: 48px;
+  color: #bf8745;
+}
+.library-chat .citation {
+  font-size: 13px;
+  text-align: left;
+  margin: 5px 6px 10px 0;
+  max-width: 100%;
+}
+.library-chat form input {
+  min-width: 120px;
+  flex: 1;
+}
+@media (max-width: 720px) {
+  .lesson-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .lesson-row .portrait {
+    display: none;
+  }
+  .lesson-row div {
+    grid-column: 1/-1;
+  }
+  .study-views button {
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+.class-actions.paper {
+  max-width: 1170px;
+  justify-content: space-between;
+  margin: 20px auto;
+  padding: 14px 18px;
+}
+.class-actions .voice-choice {
+  flex: 1 1 260px;
+  max-width: 580px;
+  font-size: 14px;
+}
+.class-actions .voice-choice select {
+  width: auto;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 10px;
+}
+.classroom-list.grid3 {
+  gap: 16px;
+  align-items: stretch;
+  margin-block: 16px;
+}
+.classroom-list button.scene {
+  padding: 14px;
+  font-size: 14px;
+}
+.classroom-list .class-art {
+  height: clamp(86px, 13vh, 155px);
+  margin-bottom: 9px;
+}
+.classroom-list .scene h2 {
+  font-size: 23px;
+}
+.classroom-list .scene p {
+  margin-block: 3px;
+}
+.classroom-list .scene[aria-pressed="true"] {
+  background: url(/grain.svg), linear-gradient(#31574b, #173d34);
+  border-color: #ffd781;
+  box-shadow:
+    inset 0 0 0 4px #173d34,
+    inset 0 0 0 5px #cfab62,
+    0 0 13px #e9bb5966;
+  color: #fff1cb;
+}
+@media (max-width: 720px) {
+  .class-actions .voice-choice select {
+    display: block;
+    margin: 4px 0;
+    width: 100%;
+  }
+}
+
+.portrait:is(.m3, .m4, .m5) {
+  background-image: url(/classmates.png);
+  image-rendering: pixelated;
+}
+.portrait.m4 {
+  background-position: center;
+}
+.portrait.m5 {
+  background-position: right;
+}

@@ -81,12 +81,36 @@ def history(plan):
     return stats
 
 
-def queue(plan, refs, stats, now=None, concepts=None):
+def completed_today(plan, today):
+    completed = set()
+    for uid, kind, at in plan["events"]:
+        if kind == "reset":
+            completed.discard(uid)
+        elif kind == "correct" and date.fromtimestamp(at) == today:
+            completed.add(uid)
+    return len(completed)
+
+
+def performance(plan, refs, stats):
+    now = time.time()
+    days = (date.fromisoformat(plan["exam"]) - date.today()).days if plan["exam"] else 30
+    tests = correct = overdue = 0
+    for ref in refs:
+        s = stats.get(ref["unit_id"])
+        if not s or not s["tests"]:
+            continue
+        tests += s["tests"]
+        correct += s["correct"]
+        interval = min(14, 2 ** min(max(s["streak"]-1, 0), 4), max(1, days//2))
+        overdue += int(now >= s["last"] + interval * 86400)
+    return dict(tests=tests, accuracy=correct/tests if tests else 1, overdue=overdue)
+
+
+def queue(plan, refs, stats, now=None, concepts=None, *, uncapped=False):
     now = time.time() if now is None else now
     days = (date.fromisoformat(plan["exam"])-date.today()).days if plan["exam"] else 30
     today=date.fromtimestamp(now)
-    completed={uid for uid,kind,at in plan["events"] if kind=="correct" and date.fromtimestamp(at)==today}
-    remaining=max(0,max(1,plan["minutes"]//4)-len(completed))
+    remaining = None if uncapped else max(0, max(1, plan["minutes"]//4)-completed_today(plan, today))
     relevant=set()
     if plan["goal"].strip():
         for doc in plan["scope"]:

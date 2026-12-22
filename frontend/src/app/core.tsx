@@ -61,6 +61,7 @@ export function useSaved(key, initial: any) {
     },
   ] as const;
 }
+export { dailyPlan } from "./daily-plan";
 export const percent = (x, n) => (n ? Math.round((100 * x) / n) : 0);
 export const grade = (n) =>
   n >= 90
@@ -256,7 +257,7 @@ export function Ambience({ kind }) {
             ? v * 0.04 + z * 0.3
             : kind === "Quill scratching"
               ? v * 0.06 * Math.max(0, Math.sin(t * 32) * Math.cos(t * 7))
-              : kind === "Express cabin"
+              : kind === "Hogwarts Express Cabin"
                 ? z * 0.38 + v * 0.09 * (t % 0.4 < 0.04 ? 1 : 0.1)
                 : z * 0.25 + (Math.random() < 0.00045 ? v * 0.45 : 0);
     }

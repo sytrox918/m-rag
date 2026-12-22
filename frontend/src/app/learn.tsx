@@ -1,8 +1,20 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { api, Entry, Rich, place, clip, read, write, useSaved } from "./core";
+import {
+  dailyPlan,
+  api,
+  Entry,
+  Rich,
+  place,
+  clip,
+  read,
+  write,
+  useSaved,
+} from "./core";
+import { Brew, reaction } from "./magic";
 import { motion } from "motion/react";
 import {
+  LockKeyhole,
   ScrollText,
   AudioLines,
   BookOpen,
@@ -18,7 +30,7 @@ const games = [
   "Adaptive quiz",
   "Two-tier diagnostic",
   "Flashcards",
-  "Explain it simply",
+  "Muggle Studies Translation",
   "Triwizard mock exam",
   "Oral examination",
   "Mistake notebook",
@@ -49,19 +61,35 @@ function Planner({ c }) {
   const concepts = refs.filter((r) => r.concept);
   const openMap = (key) => {
     write(id + ":node", key);
+    sessionStorage.setItem(id + ":mapTarget", key);
     c.go("Marauder’s Map");
   };
   const urgent =
     d.exam &&
     Date.parse(d.exam + "T00:00:00") - Date.now() < 172800000 &&
     Date.parse(d.exam + "T23:59:59") > Date.now();
-  const items = d.queue
-    .filter((item) => item.uid !== d.activity?.ref?.unit_id)
-    .filter(
-      (i) => !urgent || !cram || /missed|matches your goal/i.test(i.reason),
+  const candidates = d.candidates || d.queue;
+  const important = new Set(
+    Object.values<any>(d.nodes).flatMap((n) =>
+      n.parents.map((p) => d.nodes[p]?.ref.unit_id),
+    ),
+  );
+
+  const prioritized = candidates.filter((i) => {
+    if (!urgent || !cram) return true;
+    const stats = d.stats[i.uid];
+    return (
+      stats?.outcome === "missed" ||
+      (!stats?.tests &&
+        !stats?.taught &&
+        (/matches your goal/i.test(i.reason) ||
+          important.has(i.uid) ||
+          Object.values<any>(d.nodes).some(
+            (n) => n.ref.unit_id === i.uid && n.parents.length > 1,
+          )))
     );
-  const activityCount =
-    urgent && cram ? items.length + Number(!!d.activity) : c.activityCount;
+  });
+  const { items, activityCount, pending } = dailyPlan(d, min, prioritized);
   function launch(r, reason = "Assigned passage still uncovered") {
     if (d.activity)
       return d.activity.ref.unit_id === r.unit_id
@@ -95,6 +123,10 @@ function Planner({ c }) {
           <div className="plan-room">
             <aside className="paper stack owl-post decor">
               <h2>Owl Post</h2>
+              <small>
+                {items.filter((i) => /spaced recall/i.test(i.reason)).length}{" "}
+                spaced reviews today
+              </small>
               <div className="owl" />
               <p>Dear {c.who},</p>
               {first ? (
@@ -149,8 +181,15 @@ function Planner({ c }) {
                 minutes.
               </details>
               {urgent && (
-                <button aria-pressed={cram} onClick={() => C(!cram)}>
-                  Knight Bus · exam triage
+                <button
+                  className="knight"
+                  aria-pressed={cram}
+                  onClick={() => C(!cram)}
+                >
+                  Knight Bus ·{" "}
+                  {cram
+                    ? "Show all activities"
+                    : "Prioritize mistakes and high-weight gaps"}
                 </button>
               )}
               {d.pausedClip && !d.activity && (
@@ -177,7 +216,7 @@ function Planner({ c }) {
                     <button
                       onClick={() =>
                         c.act({ op: "skip", uid: d.activity.ref.unit_id }, () =>
-                          write(id + ":practice", null),
+                          c.setRound(null),
                         )
                       }
                     >
@@ -192,14 +231,15 @@ function Planner({ c }) {
                 return (
                   <article
                     className={
-                      read(id + ":skip:" + i.uid, 0) >= 3
-                        ? "task howler"
-                        : "task"
+                      (d.skipDays?.[i.uid] || 0) >= 3 ? "task howler" : "task"
                     }
                     key={i.uid}
                   >
                     <b>{r.concept || place(r)}</b>
-                    {node && <p>{i.reason} · 4 min</p>}
+                    <p>
+                      {/spaced recall/i.test(i.reason) ? "Owl Post · " : ""}
+                      {i.reason} · 4 min
+                    </p>
                     {node && (
                       <div className="concept-details">
                         <div className="row">
@@ -221,7 +261,7 @@ function Planner({ c }) {
                         </button>
                       </div>
                     )}
-                    {!node && <p>{i.reason} · 4 min</p>}
+
                     <div className="row">
                       {!(d.activity && node) && (
                         <button
@@ -240,19 +280,16 @@ function Planner({ c }) {
                               uid: i.uid,
                               text: "Skipped " + place(pick(i.uid)),
                             });
-                            write(
-                              id + ":skip:" + i.uid,
-                              read(id + ":skip:" + i.uid, 0) + 1,
-                            );
                           })
                         }
                       >
                         Skip until tomorrow
                       </button>
                     </div>
-                    {read(id + ":skip:" + i.uid, 0) >= 3 && (
+                    {(d.skipDays?.[i.uid] || 0) >= 3 && (
                       <strong>
-                        Howler · Skipped {read(id + ":skip:" + i.uid, 0)} times
+                        Howler · Skipped {d.skipDays?.[i.uid] || 0} days in a
+                        row
                       </strong>
                     )}
                   </article>
@@ -263,9 +300,11 @@ function Planner({ c }) {
                   (s) => s.status !== "ready",
                 ) && (
                   <p>
-                    {refs.length
-                      ? "Nothing else is due. Open Coverage to choose a passage."
-                      : "Add a source at your reading desk to build a study plan."}
+                    {urgent && cram
+                      ? "No high-priority gaps or mistakes remain."
+                      : refs.length
+                        ? "Nothing else is due. Open Coverage to choose a passage."
+                        : "Add a source at your reading desk to build a study plan."}
                   </p>
                 )}
               {d.events
@@ -320,7 +359,13 @@ function Planner({ c }) {
         {view === "Schedule" && (
           <section className="paper stack">
             <h1>Study schedule</h1>
-            <label>
+            <label className="time-dial">
+              <span
+                className="turner"
+                style={{ transform: "rotate(" + min * 6 + "deg)" }}
+              >
+                <Hourglass />
+              </span>
               Daily minutes · {min}
               <input
                 type="range"
@@ -331,6 +376,24 @@ function Planner({ c }) {
                 onChange={(e) => M(+e.target.value)}
               />
             </label>
+            <details open>
+              <summary>
+                Today’s queue preview · {activityCount}{" "}
+                {activityCount === 1 ? "activity" : "activities"}
+              </summary>
+              <ol className="queue-preview">
+                {pending === 1 && (
+                  <li>
+                    Resume · {d.activity.ref.concept || place(d.activity.ref)}
+                  </li>
+                )}
+                {items.map((i) => (
+                  <li key={i.uid}>
+                    {pick(i.uid)?.concept || place(pick(i.uid))}
+                  </li>
+                ))}
+              </ol>
+            </details>
             <div
               className="presets"
               role="group"
@@ -464,14 +527,17 @@ function Planner({ c }) {
             <small>
               Gray · uncovered / Blue · taught / Red · missed / Green · recalled
             </small>
-            <h3>Restricted Section</h3>
-            {unseen.length ? (
-              <button onClick={() => launch(unseen[0])}>
-                Open next topic · {unseen.length}
-              </button>
-            ) : (
-              <p>No unread passages.</p>
-            )}
+            <details className="restricted">
+              <summary>Restricted Section · {unseen.length} locked</summary>
+              <div className="thread">
+                {unseen.map((r) => (
+                  <button key={r.unit_id} onClick={() => c.visit(r.unit_id)}>
+                    <LockKeyhole />
+                    {place(r)}
+                  </button>
+                ))}
+              </div>
+            </details>
           </section>
         )}
       </div>
@@ -483,7 +549,10 @@ function Activity({ c, round, setRound }) {
     r = a.ref,
     [confidence, H] = useState("Unsure"),
     [step, S] = useState(""),
-    [steps, D] = useSaved(c.id + ":steps:" + r.unit_id, []),
+    [steps, D] = useSaved(
+      c.id + ":steps:" + r.unit_id + ":" + a.exercise?.question,
+      [],
+    ),
     [tip, T] = useState(""),
     [back, B] = useState(false);
   const [seconds, L] = useState(
@@ -494,19 +563,27 @@ function Activity({ c, round, setRound }) {
     null,
   );
   const challenge = round?.mode;
-  const [warmup, setWarmup] = useState(false);
+
   useEffect(() => {
+    if (!round?.deadline) return;
     const t = setInterval(
       () => L(Math.max(0, Math.ceil((round?.deadline - Date.now()) / 1000))),
       500,
     );
     return () => clearInterval(t);
   }, [round?.deadline]);
-  const advance = (action, answer = "") =>
-    c.act(
-      { op: "advance", action, answer, node: round?.node },
+  const advance = async (action, answer = "") => {
+    const result = await c.act(
+      {
+        op: "advance",
+        action,
+        answer,
+        node: round?.node,
+        fresh: action === "teach" && a.stage === "probe",
+      },
       (v) => {
         if (action === "decide") {
+          if (round?.deadline) setRound({ ...round, deadline: 0 });
           const ok = v.stage === "complete";
           const log = read(c.id + ":log", []);
           log.push({
@@ -520,18 +597,24 @@ function Activity({ c, round, setRound }) {
           write(c.id + ":log", log);
           if (!ok) {
             c.O({ text: "Revisit " + place(r), uid: r.unit_id });
+            if (confidence === "High") reaction("surprised");
+            const last = read(c.id + ":patronum", 0);
             if (
-              log.slice(-3).length === 3 &&
+              log.length - last >= 3 &&
               log.slice(-3).every((e) => !e.correct)
-            )
-              setWarmup(true);
+            ) {
+              write(c.id + ":patronum", log.length);
+              c.encourage();
+            }
           }
         }
       },
       a.stage === "probe"
-        ? "Stirring a clearer explanation counter-clockwise…"
+        ? "Casting Riddikulus… Stirring a clearer explanation counter-clockwise…"
         : "Checking your understanding…",
     );
+    return result;
+  };
   async function done() {
     if (await c.act({ op: "finish" })) {
       if (round?.ids?.length > 1) {
@@ -549,19 +632,6 @@ function Activity({ c, round, setRound }) {
   const question = probe ? a.probe.question : a.exercise?.question;
   return (
     <article className="paper stack test">
-      {warmup && (
-        <div className="pensieve">
-          <h3>Expecto Patronum</h3>
-          <p>One small step first. Can you recall the missing word?</p>
-          <details>
-            <summary>
-              {a.text.slice(0, 130).replace(/\b[A-Za-z]{5,}\b/, "_____")}
-            </summary>
-            {a.text.slice(0, 130)}
-          </details>
-          <button onClick={() => setWarmup(false)}>Back to the question</button>
-        </div>
-      )}
       <div className="spread">
         <h2>
           {probe
@@ -574,11 +644,13 @@ function Activity({ c, round, setRound }) {
         <strong>
           {challenge === 5
             ? [
-                "The Maze · synthesis",
-                "Black Lake · derivation",
-                "Rapid recall",
+                "Third Task · Cross-chapter synthesis",
+                "Second Task · Deep derivation",
+                "First Task · Rapid recall",
               ][round.ids.length - 1]
-            : "Chaos drill"}{" "}
+            : round.chaos && round.ids.length === round.bonus
+              ? "Peeves’ surprise bonus"
+              : "Chaos drill"}{" "}
           · {seconds}s
         </strong>
       )}
@@ -591,7 +663,11 @@ function Activity({ c, round, setRound }) {
               {place(a.related)}
             </button>
           )}
-          <button className="primary" onClick={() => advance("ask")}>
+          <button
+            className="primary"
+            disabled={!!c.busy}
+            onClick={() => advance("ask")}
+          >
             Check my understanding
           </button>
         </>
@@ -605,7 +681,23 @@ function Activity({ c, round, setRound }) {
         </>
       ) : (
         <motion.div layout className={probe ? "pensieve stack" : "stack"}>
-          {probe && <p>Let’s check one smaller idea before trying again.</p>}
+          {probe && (
+            <>
+              <p>{a.exercise.question}</p>
+              <blockquote>{a.last_answer}</blockquote>
+              <div className="bowl" />
+              <h3>Pensieve · one smaller idea</h3>
+              <p>
+                Answer this diagnostic to cast Riddikulus and try a fresh check.
+              </p>
+            </>
+          )}
+          {!probe && a.explanation && a.last_answer && (
+            <div className="pensieve">
+              <h3>Riddikulus · {a.method}</h3>
+              <Rich>{a.explanation}</Rich>
+            </div>
+          )}
           {challenge === 2 && !probe && !tier?.done ? (
             <>
               {!tier ? (
@@ -673,11 +765,10 @@ function Activity({ c, round, setRound }) {
               {locked ? (
                 <button
                   onClick={() => {
-                    setRound({ ...round, deadline: 0 });
                     advance("decide", "Time expired without an answer.");
                   }}
                 >
-                  Time is up ? review this question
+                  Time is up · Review this question
                 </button>
               ) : (
                 <Entry
@@ -712,6 +803,7 @@ function Activity({ c, round, setRound }) {
               )}
               <details>
                 <summary>Potions cauldron · check steps</summary>
+                <Brew steps={steps} />
                 {steps.map((s, i) => (
                   <p
                     key={i}
@@ -724,17 +816,25 @@ function Activity({ c, round, setRound }) {
                 ))}
                 <input
                   aria-label="Next derivation step"
+                  placeholder="Write one step, then check it…"
                   value={step}
                   onChange={(e) => S(e.target.value)}
                 />
                 <button
+                  disabled={!step.trim() || !!c.busy}
                   onClick={() =>
                     c.act(
                       {
                         op: "step",
                         uid: r.unit_id,
                         text: step,
-                        context: [question, steps],
+                        context: [
+                          question,
+                          steps
+                            .filter((s) => /^VALID\b/i.test(s.result))
+                            .map((s) => s.step)
+                            .slice(-6),
+                        ],
                       },
                       (v) => {
                         D([...steps, { step, result: v.text }]);
@@ -779,8 +879,8 @@ function Activity({ c, round, setRound }) {
   );
 }
 export default function Learn({ c, planner }) {
-  const [round, setRound] = useSaved(c.id + ":practice", null),
-    [chaos, C] = useState(false),
+  const { round, setRound } = c;
+  const [chaos, C] = useState(false),
     [mistakes, M] = useState(false);
   const d = c.d,
     refs = d.refs.filter((r) => d.assigned.includes(r.unit_id));
@@ -806,23 +906,21 @@ export default function Learn({ c, planner }) {
       started: Date.now(),
       ids: ids.slice(0, count),
       timed: mode === 5 || chaos,
+      chaos,
+      bonus: 1 + Math.floor(Math.random() * count),
+      compare:
+        ids.find(
+          (uid) =>
+            refs.find((r) => r.unit_id === uid)?.document_id !==
+            refs.find((r) => r.unit_id === ids[2])?.document_id,
+        ) || ids[0],
     });
   }
-  useEffect(() => {
-    const warm = () => {
-      write(c.id + ":warm", false);
-      if (refs.length)
-        setRound({ ids: [refs[0].unit_id], mode: 3, warm: true });
-    };
-    if (read(c.id + ":warm")) warm();
-    window.addEventListener("warm", warm);
-    return () => window.removeEventListener("warm", warm);
-  }, []);
   if (planner) return <Planner c={c} />;
   if (d.activity)
     return (
       <Activity
-        key={d.activity.ref.unit_id}
+        key={d.activity.ref.unit_id + ":" + d.activity.exercise?.question}
         c={c}
         round={round}
         setRound={setRound}
@@ -832,6 +930,17 @@ export default function Learn({ c, planner }) {
     return (
       <section className="paper test stack">
         <h1>{games[round.mode]}</h1>
+        {round.mode === 5 && (
+          <h2>
+            {
+              [
+                "Third Task · Cross-chapter synthesis",
+                "Second Task · Deep derivation",
+                "First Task · Rapid recall",
+              ][round.ids.length - 1]
+            }
+          </h2>
+        )}
         <p>{place(refs.find((r) => r.unit_id === round.ids[0]))}</p>
         <button
           className="primary"
@@ -841,20 +950,31 @@ export default function Learn({ c, planner }) {
                 op: "start",
                 uid: round.ids[0],
                 reason: games[round.mode],
-                challenge: round.warm
-                  ? "Warm-up"
-                  : round.mode === 4
-                    ? "Simple explanation"
-                    : round.mode === 5
-                      ? ["Synthesis", "Deep derivation", "Rapid recall"][
-                          round.ids.length - 1
-                        ]
-                      : null,
+                compare: round.compare,
+                challenge:
+                  round.chaos &&
+                  round.mode !== 5 &&
+                  round.ids.length === round.bonus
+                    ? "Rapid recall"
+                    : round.warm
+                      ? "Warm-up"
+                      : round.mode === 4
+                        ? "Simple explanation"
+                        : round.mode === 5
+                          ? ["Synthesis", "Deep derivation", "Rapid recall"][
+                              round.ids.length - 1
+                            ]
+                          : null,
               },
               () =>
                 setRound({
                   ...round,
-                  deadline: round.timed ? Date.now() + 90000 : 0,
+                  deadline: round.timed
+                    ? Date.now() +
+                      (round.chaos && round.ids.length === round.bonus
+                        ? 30000
+                        : 90000)
+                    : 0,
                 }),
             )
           }
@@ -907,7 +1027,7 @@ export default function Learn({ c, planner }) {
                   "Three timed trials",
                   "Speak your answer",
                   "Revisit past errors",
-                  d.queue.length + " activities due",
+                  dailyPlan(d).activityCount + " activities due",
                 ][i]
               }
             </motion.button>

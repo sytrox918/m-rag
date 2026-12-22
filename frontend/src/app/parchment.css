@@ -62,13 +62,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 365px);
   gap: 20px;
-  animation: unfold 0.5s ease-out;
-}
-@keyframes unfold {
-  from {
-    transform: perspective(1100px) rotateX(-9deg) scaleY(0.8);
-    opacity: 0.25;
-  }
 }
 .grounds {
   position: relative;
@@ -76,8 +69,8 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: var(--height);
-  padding: 30px 3%;
-  background: #f7dda8 url(/grounds.webp) center/100% 100%;
+  padding: 18px 3%;
+  background: #f7dda8 url(/castle-plan.webp) center/100% 100%;
   color: #49290f;
   box-shadow:
     0 0 0 2px #704625,
@@ -119,7 +112,7 @@
   align-items: center;
   width: 164px;
   padding: 0;
-  gap: 6px;
+  gap: 0;
   border: 0;
   background: transparent;
   color: #321907;
@@ -127,7 +120,7 @@
 }
 .stamp .react-flow__handle {
   pointer-events: none;
-  top: 32px;
+  top: 60px;
   left: 82px;
   right: auto;
   transform: translate(-50%, -50%);
@@ -139,58 +132,6 @@
 .grounds .react-flow__node .stamp {
   pointer-events: auto;
   cursor: pointer;
-}
-.imprint {
-  display: grid;
-  place-items: center;
-  border-radius: 44% 53% 49% 46% / 50% 44% 52% 48%;
-  width: 64px;
-  height: 64px;
-  border: 2px solid #56220a70;
-  box-shadow:
-    0 3px 0 #602e17aa,
-    1px 5px 6px #39190561,
-    inset 1px 3px 4px #ffedb699,
-    inset -3px -4px 5px #190a0388;
-  transition: transform 0.2s;
-}
-.imprint svg {
-  width: 50px;
-  height: 50px;
-  padding: 9px;
-  border: 3px double;
-  border-radius: 50%;
-  box-shadow:
-    inset 0 2px 4px #230900a3,
-    0 1px 1px #fff8;
-  stroke-width: 1.65;
-  filter: drop-shadow(0 1px 1px #45210455);
-}
-.imprint.locked {
-  background: #dec498;
-  color: #806243;
-}
-.imprint.learning {
-  background: #c07a17;
-  color: #ffe3a0;
-}
-.imprint.master {
-  background: #20704b;
-  color: #c5efaf;
-}
-.imprint.miss {
-  color: #ffdf93;
-  filter: drop-shadow(0 0 7px #dc392d);
-}
-.imprint.current {
-  color: #dceeff;
-}
-.chosen .imprint {
-  outline: 2px dashed #6c3718;
-  outline-offset: 4px;
-}
-.stamp:hover .imprint {
-  transform: rotate(-7deg) scale(1.08);
 }
 .inscription {
   font: 650 18px/1.12 var(--font-serif);
@@ -341,25 +282,6 @@
 .grounds .react-flow {
   padding-top: 0;
 }
-.imprint {
-  background-image:
-    url(/grain.svg), linear-gradient(125deg, #fff4, transparent 40%, #45150238);
-  border-radius: 40% 58% 46% 58% / 57% 43% 61% 47%;
-}
-.imprint.locked {
-  background-color: #ddc79e;
-  background-image:
-    url(/grain.svg), linear-gradient(125deg, #fff4, transparent 40%, #593d1438);
-  box-shadow:
-    0 2px 0 #91613388,
-    inset 3px 2px 5px #ffeed0,
-    inset -3px -3px 5px #87542177;
-}
-.inscription {
-  background: linear-gradient(90deg, #dfbc7f, #ffeac1 8%, #ffeac1 92%, #dfbc7f);
-  border-block: 1px solid #96613077;
-  box-shadow: 0 2px 4px #70400d38;
-}
 .dossier button {
   flex-shrink: 0;
 }
@@ -410,19 +332,6 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.grounds .imprint {
-  background-image:
-    url(/grain.svg),
-    radial-gradient(ellipse at 27% 17%, #fff3bc63, transparent 43%),
-    linear-gradient(131deg, transparent 30%, #410d0552);
-  border-radius: 46% 54% 43% 57% / 54% 42% 58% 46%;
-}
-.grounds .imprint svg {
-  border-color: #ffe09791;
-}
-.grounds .imprint.locked svg {
-  border-color: #92673885;
-}
 .dossier details .stack {
   margin-top: 10px;
 }
@@ -462,4 +371,129 @@
     font-size: 15px;
     z-index: 1;
   }
+}
+
+.landmark {
+  position: relative;
+  width: 100px;
+  height: 99px;
+  background: url(/landmarks.webp) var(--bx, 0) var(--by, 0) / 400% 200%
+    no-repeat;
+  filter: drop-shadow(0 2px 2px #602d1340);
+  transition: transform 0.2s;
+}
+.tower-1,
+.tower-5 {
+  --bx: 33.33%;
+}
+.tower-2,
+.tower-6 {
+  --bx: 66.66%;
+}
+.tower-3,
+.tower-7 {
+  --bx: 100%;
+}
+.tower-4,
+.tower-5,
+.tower-6,
+.tower-7 {
+  --by: 100%;
+}
+.stamp .pennant {
+  display: grid;
+  place-items: center;
+  font: 700 15px var(--font-serif);
+  position: absolute;
+  left: 1px;
+  top: 12px;
+  padding: 3px 0 7px;
+  width: 25px;
+  height: 32px;
+  border: 1px solid #6c371a;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  box-shadow: inset 0 0 0 2px #f6dca577;
+}
+.pennant svg {
+  width: 14px;
+  height: 14px;
+}
+.stamp:hover .landmark {
+  transform: translateY(-4px);
+}
+.grounds .inscription {
+  position: relative;
+  background: linear-gradient(
+    100deg,
+    #d2a269,
+    #fce1b3 7%,
+    #ffebcb 33%,
+    #fae0b6 91%,
+    #d7a767
+  );
+  font: 650 16px/1.04 var(--font-serif);
+  padding: 5px 7px 1px;
+  border-block: 1px solid #895832;
+  border-radius: 2% 6% 3% 4%;
+  box-shadow: 0 2px 4px #4e270f4d;
+  transform: rotate(-1.25deg);
+}
+.stamp.chosen .inscription {
+  background: linear-gradient(100deg, #682219, #983a26, #652113);
+  color: #ffefcd;
+  outline: 1px solid #edbe72;
+}
+.grounds .traveller {
+  left: 56%;
+  top: 0;
+  z-index: 1;
+  font-size: 14px;
+  transform: rotate(6deg);
+  padding: 2px 6px;
+}
+.map-oath {
+  justify-self: center;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #f6d6a7 5%,
+    #ffebc6 50%,
+    #f8dcb2 95%,
+    transparent
+  );
+  padding: 6px 28px;
+  max-width: 82%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mapbar .map-scope {
+  width: 23%;
+  min-width: 0;
+  max-width: 320px;
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .mapbar .map-scope {
+    width: 100%;
+    order: 2;
+    max-width: none;
+  }
+  .map-oath {
+    max-width: 100%;
+    padding-inline: 6px;
+  }
+}
+
+.map-pages {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+.map-pages button {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.mapbar .map-scope option {
+  font-size: 14px;
 }

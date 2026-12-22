@@ -36,3 +36,26 @@ class CoachScheduling(unittest.TestCase):
         with self.assertRaises(ValueError):
             coach.advance(plan,"teach")
         self.assertEqual(plan["activity"]["stage"],"question")
+
+    def test_reset_restores_daily_budget_and_only_clears_target_history(self):
+        now = time.time()
+        plan = dict(minutes=8, exam=None, scope={}, goal="", skipped={},
+                    events=[["a", "correct", now], ["b", "correct", now], ["a", "reset", now]])
+        with patch.object(coach, "SessionLocal") as db:
+            db.return_value.__enter__.return_value.execute.return_value = []
+            stats = coach.history(plan)
+        self.assertNotIn("a", stats)
+        self.assertEqual(stats["b"]["correct"], 1)
+        self.assertEqual(coach.completed_today(plan, date.today()), 1)
+        refs = [dict(unit_id=k, slide=i) for i,k in enumerate("abcd")]
+        self.assertEqual(len(coach.queue(plan, refs, stats, now)), 1)
+        self.assertEqual(len(coach.queue(plan, refs, stats, now, uncapped=True)), 3)
+
+    def test_session_performance_uses_assigned_recall_and_due_intervals(self):
+        now = time.time()
+        stats = dict(a=dict(tests=2,correct=1,streak=1,last=now-86401),
+                     b=dict(tests=2,correct=2,streak=2,last=now-86401),
+                     other=dict(tests=1,correct=0,streak=0,last=0))
+        refs = [dict(unit_id=k) for k in "abc"]
+        self.assertEqual(coach.performance(dict(exam=None), refs, stats),
+                         dict(tests=4,accuracy=.75,overdue=1))

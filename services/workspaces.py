@@ -13,6 +13,12 @@ def root():
     return Path(settings.DATA_DIR) / "study-workspaces"
 
 
+def previous_deleted():
+    # Match the soft-delete behaviour of named workspaces without moving
+    # the shared Folio database or any of its source files.
+    return root() / f"previous-{settings.DATABASE_BACKEND}.deleted"
+
+
 def create(name):
     name = name.strip()
     if not name or len(name) > 100:

@@ -38,6 +38,8 @@ async def select_study_workspace(request, call_next):
     key = request.headers.get("X-Study-Session")
     if request.url.path.startswith("/api/owlery/source/") and not key:
         key=request.query_params.get("session")
+    if key == "previous" and workspaces.previous_deleted().exists():
+        return JSONResponse({"detail": "Previous library was deleted"}, status_code=404)
     if key is not None and key != "previous" and key not in workspaces.choices():
         return JSONResponse({"detail": "Unknown study session"}, status_code=404)
     token = workspaces.active.set(None if key=="previous" else key)
@@ -59,7 +61,7 @@ def list_workspaces():
     result = workspaces.choices()
     token = workspaces.active.set(None)
     try:
-        if library():
+        if not workspaces.previous_deleted().exists() and library():
             result["previous"] = "Previous library"
     finally:
         workspaces.active.reset(token)

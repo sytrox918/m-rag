@@ -112,6 +112,30 @@ class GuidedStudyTests(unittest.TestCase):
         self.assertEqual(video["current_slide"], 3)
         self.assertEqual(self.event("go_to_topic", topic_index=0)["phase"], "checkpoint")
 
+    def test_later_question_preview_keeps_current_position(self):
+        self.start()
+        teaching = self.event("continue")
+        self.event("raise_hand", segment_index=0)
+        self.generate.side_effect = None
+        self.generate.return_value = material.Reply(supported=True, slide=2, answer="It is 73. Extra detail.")
+        reply = self.event("question", text="What happens on page 2?")
+        self.assertIn("page 2", reply["speech"][0])
+        self.assertNotIn("Extra detail", reply["speech"][0])
+        self.assertEqual(self.event("continue")["current_slide"], teaching["current_slide"])
+
+    def test_future_video_topic_excludes_other_sources(self):
+        state = dict(cursor=0, topic=0, recent=[], outline=[dict(start_slide=1, end_slide=1)],
+                     sources=[dict(slide=i, document_id=doc, start_seconds=sec)
+                              for i, doc, sec in [(1,"a",0),(2,"a",125),(3,"b",32)]])
+        self.generate.side_effect = None
+        self.generate.return_value = material.Reply(supported=True, slide=2, answer="A later definition.")
+        with patch.object(material, "passages", side_effect=lambda refs: [(ref,"merge rules") for ref in refs]):
+            answer, ref = material.answer_question(state, "Explain merge rules")
+            self.assertIn("2:05", answer)
+            self.assertEqual(ref["slide"], 2)
+            self.generate.return_value = material.Reply(supported=True, slide=3, answer="Wrong source.")
+            self.assertIsNone(material.answer_question(state, "Explain merge rules"))
+
     def test_mode_guards_and_session_deletion(self):
         self.start(env="cafe")
         self.event("summary", 409)

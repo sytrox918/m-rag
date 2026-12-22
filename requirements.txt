@@ -20,6 +20,7 @@ fastapi
 uvicorn[standard]
 python-multipart
 av
+edge-tts>=7.2,<8
 langchain-core
 filelock>=3.13
 psutil

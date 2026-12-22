@@ -238,6 +238,7 @@ def project(refs, graph, plan, schedule=True):
         n = nodes[key]
         if event == "reset":
             n["mastery"] = .2
+            history[:] = [event for event in history if event["node"] != key]
         elif event in ("correct", "missed"):
             correct = event == "correct"
             n["mastery"], _ = bkt_engine.compute_update(n["mastery"], correct, not correct)
@@ -289,7 +290,7 @@ def order(items, concepts, plan, stats, now):
     return ordered
 
 
-def schedule(plan, refs, assigned, graph, stats, *, background=True):
+def schedule(plan, refs, assigned, graph, stats, *, background=True, uncapped=False):
     from study import coach
     projected, anchors, statuses = project(refs, graph, plan, schedule=background)
     selected = eligible(assigned, anchors)
@@ -297,7 +298,7 @@ def schedule(plan, refs, assigned, graph, stats, *, background=True):
     concepts = {uid: dict(title=nodes[key]["title"],
                           requires=[nodes[p]["ref"]["unit_id"] for p in nodes[key]["parents"]])
                 for uid, key in anchors.items()}
-    rows = coach.queue(plan, selected, stats, concepts=concepts)
+    rows = coach.queue(plan, selected, stats, concepts=concepts, uncapped=uncapped)
     queue = []
     for ref, reason in rows:
         uid = ref["unit_id"]
