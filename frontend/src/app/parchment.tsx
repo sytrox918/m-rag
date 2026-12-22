@@ -1,7 +1,6 @@
 ﻿import React, { useState, useRef, useEffect } from "react";
 import {
   ReactFlow,
-  Controls,
   Handle,
   Position,
   MarkerType,
@@ -21,6 +20,9 @@ import {
   Search,
   Flame,
   WandSparkles,
+  Plus,
+  Minus,
+  Maximize,
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -83,8 +85,7 @@ function Passage({
   const dx = u - x,
     dy = v - y,
     len = Math.max(1, Math.hypot(dx, dy));
-  const bend =
-    Math.abs(dy) > 125 ? 72 : -Math.sign(dx) * (len > 335 ? 128 : 39);
+  const bend = Math.abs(dy) > 125 ? 72 : -Math.sign(dx) * (len > 335 ? 60 : 30);
   const cx = (x + u) / 2 - (dy / len) * bend,
     cy = (y + v) / 2 + (dx / len) * bend;
   const inset = (a, b) => Math.max(1, Math.hypot(cx - a, cy - b));
@@ -112,11 +113,11 @@ function Passage({
         strokeDasharray={data.kind === "bridge" ? "5 5" : undefined}
         markerEnd={markerEnd}
       />
-      {data.kind === "trace" &&
+      {(data.kind === "trace" || data.route) &&
         [0, 1, 2, 3, 4].map((i) => (
           <g key={i} className="inkstep">
             <path
-              fill="#9e2016"
+              fill={data.kind === "trace" ? "#9e2016" : "#522809"}
               d="M-3 -6c10-4 11 6 0 5zM-7 -6h3v5h-3zM5 1c10-2 10 8 0 5zM1 1h3v5H1z"
             />
             <animateMotion
@@ -133,6 +134,27 @@ function Passage({
 }
 const nodeTypes = { seal: Seal },
   edgeTypes = { passage: Passage };
+// Walk each connected topic cluster before starting another. Cycles in
+// extracted prerequisites are safe because a seal is placed only once.
+function clusterConcepts(keys: string[], parents: (key: string) => string[]) {
+  const children = new Map(keys.map((k) => [k, [] as string[]]));
+  for (const k of keys) for (const p of parents(k)) children.get(p)?.push(k);
+  const roots = keys
+    .filter((k) => !parents(k).length)
+    .sort((a, b) => children.get(b)!.length - children.get(a)!.length);
+  const ordered = new Set<string>();
+  for (const start of [...roots, ...keys]) {
+    if (ordered.has(start)) continue;
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const key = queue[i];
+      if (ordered.has(key)) continue;
+      ordered.add(key);
+      queue.push(...children.get(key)!, ...parents(key));
+    }
+  }
+  return Array.from(ordered);
+}
 function reviewTime(stats, exam) {
   if (!stats.last || !stats.streak) return null;
   const now = new Date();
@@ -153,8 +175,7 @@ function reviewTime(stats, exam) {
 
 export default function Parchment({ c }) {
   const { d, id } = c,
-    nodes = d.nodes,
-    keys = Object.keys(nodes);
+    nodes = d.nodes;
   const [saved, save] = useSaved(id + ":node", ""),
     [unlocked, U] = useSaved(id + ":unlocked", []);
   const [filter, F] = useState(""),
@@ -176,6 +197,7 @@ export default function Parchment({ c }) {
   const vals = (k) => d.stats[nodes[k].ref.unit_id] || {};
   const mastery = (k) => Math.round(nodes[k].mastery * 100);
   const parents = (k) => nodes[k].parents.filter((p) => nodes[p]);
+  const keys = clusterConcepts(Object.keys(nodes), parents);
   const locked = (k) =>
     !unlocked.includes(k) && parents(k).some((p) => mastery(p) < 75);
   const selected = nodes[saved]
@@ -209,7 +231,7 @@ export default function Parchment({ c }) {
   const log = read(id + ":log", []);
   const cols = mobile
     ? 2
-    : Math.max(2, Math.min(5, Math.ceil(Math.sqrt(keys.length * 1.45))));
+    : Math.max(2, Math.min(4, Math.ceil(Math.sqrt(keys.length * 1.45))));
   const points = keys.map((k, i) => {
     const row = Math.floor(i / cols),
       column = i % cols,
@@ -220,7 +242,7 @@ export default function Parchment({ c }) {
       type: "seal",
       position: {
         x: x * (mobile ? 182 : 222) + (row % 2 ? 12 : 0),
-        y: row * (mobile ? 202 : 177) + (column % 2 ? 24 : 0),
+        y: row * 204 + (column % 2 ? 16 : 0),
       },
       data: {
         index: i,
@@ -235,6 +257,16 @@ export default function Parchment({ c }) {
       },
     };
   });
+  // Frame a readable section of the map around the saved seal.
+  const rows = mobile ? 3 : 2;
+  const firstRow = Math.max(
+    0,
+    Math.min(
+      Math.floor(keys.indexOf(selected) / cols) - 1,
+      Math.ceil(keys.length / cols) - rows,
+    ),
+  );
+  const neighbourhood = points.slice(firstRow * cols, (firstRow + rows) * cols);
   function choose(k, locate = true) {
     save(k);
     F("");
@@ -258,6 +290,7 @@ export default function Parchment({ c }) {
     window.addEventListener("locate-concept", locate);
     return () => window.removeEventListener("locate-concept", locate);
   });
+  const nextTopics = keys.filter((k) => parents(k).includes(selected));
   function link(source, target, kind) {
     const color =
       kind === "trace" ? "#a52a1f" : kind === "bridge" ? "#16635a" : "#835025";
@@ -266,7 +299,14 @@ export default function Parchment({ c }) {
       source,
       target,
       type: "passage",
-      data: { kind, color },
+      data: {
+        kind,
+        color,
+        route:
+          kind === "road" &&
+          ((source === selected && target === nextTopics[0]) ||
+            target === selected),
+      },
       markerEnd: { type: MarkerType.ArrowClosed, width: 6, height: 6, color },
     };
   }
@@ -285,6 +325,28 @@ export default function Parchment({ c }) {
     <section className="cartography">
       <div className="mapbar wood">
         <h1>Marauder’s Map</h1>
+        {n && (
+          <div className="map-zoom" role="group" aria-label="Map scale">
+            <button
+              aria-label="Zoom out"
+              onClick={() => flow.current?.zoomOut()}
+            >
+              <Minus />
+            </button>
+            <button aria-label="Zoom in" onClick={() => flow.current?.zoomIn()}>
+              <Plus />
+            </button>
+            <button
+              aria-label="Fit all concepts"
+              title="Fit all concepts"
+              onClick={() =>
+                flow.current?.fitView({ padding: 0.15, maxZoom: 1.1 })
+              }
+            >
+              <Maximize />
+            </button>
+          </div>
+        )}
         <div className="finder">
           <Search />
           <input
@@ -365,17 +427,12 @@ export default function Parchment({ c }) {
               minZoom={0.12}
               maxZoom={2}
               fitViewOptions={{
-                padding: 0.13,
-                maxZoom: 1.24,
-                nodes:
-                  keys.length > 16
-                    ? points.filter((p) => p.id === selected)
-                    : undefined,
+                padding: mobile ? 0.06 : 0.22,
+                maxZoom: 1,
+                nodes: neighbourhood,
               }}
               fitView
-            >
-              <Controls showInteractive={false} />
-            </ReactFlow>
+            />
           ) : (
             <div className="unmapped">
               <Compass />
@@ -438,6 +495,18 @@ export default function Parchment({ c }) {
                 Requires {nodes[p].title}
               </button>
             ))}
+            {nextTopics.length > 0 && (
+              <details>
+                <summary>Unlocks next · {nextTopics.length}</summary>
+                <div className="stack">
+                  {nextTopics.map((k) => (
+                    <button key={k} onClick={() => choose(k)}>
+                      {nodes[k].title}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
             <button onClick={() => c.visit(n.ref.unit_id)}>
               <BookOpen />
               {place(n.ref)}

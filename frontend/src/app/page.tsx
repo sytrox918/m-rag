@@ -7,6 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { create } from "zustand";
 import "./structure.css";
+import "./academy.css";
+import Wizard, { houses } from "./admission";
 import {
   House,
   BookOpen,
@@ -37,7 +39,6 @@ import {
   Owl,
   Ambience,
   Modal,
-  Wizard,
   place,
   sourceTitle,
   percent,
@@ -156,7 +157,7 @@ function Academy({ id, names }) {
     [orb, O] = useSaved(id + ":orb", ""),
     [focus, F] = useState(false);
   const { theme, change } = useShell();
-  const [lore, LORE] = useSaved("lore", "original_academy");
+  const [lore, LORE] = useSaved("lore", "hogwarts");
   const profile = read(id + ":profile", {});
   const control = useRef(new AbortController());
   const dash = useQuery<any>({
@@ -581,7 +582,17 @@ function Academy({ id, names }) {
   return (
     <div
       className={
-        "shell " + theme + " " + greeting + (focus ? " fullscreen" : "")
+        "shell room-" +
+        (tab === "Teacher"
+          ? "classroom"
+          : ["common", "library", "planner", "map", "practice", "progress"][
+              tabs.indexOf(tab)
+            ]) +
+        " " +
+        theme +
+        " " +
+        greeting +
+        (focus ? " fullscreen" : "")
       }
     >
       <a href="#main" className="skip">
@@ -720,6 +731,9 @@ function Academy({ id, names }) {
           <div className="loading">Opening your books…</div>
         ) : tab === tabs[0] ? (
           <div className="home">
+            <p className="ribbon welcome decor">
+              Good {greeting}, {who}. What shall we learn today?
+            </p>
             <section className="hero wood">
               <div className="inlay decor" aria-hidden="true">
                 <i />
@@ -730,14 +744,14 @@ function Academy({ id, names }) {
 
               <div className="eyebrow">
                 <Feather />
-                Good {greeting}, {who}
+                {lore === "hogwarts" ? "Room of Requirement" : "Common Room"}
               </div>
               <h1>{names[id] || "Welcome to Owlery"}</h1>
               {ref ? (
                 <>
                   <p className="next-reading">
                     {current
-                      ? place(current)
+                      ? current.concept || place(current)
                       : lesson
                         ? "Your classroom is ready."
                         : practicePending
@@ -765,10 +779,48 @@ function Academy({ id, names }) {
                 {nextLabel}
                 <ArrowRight />
               </button>
-              <div className="decor constellation" aria-hidden="true">
+              <button
+                type="button"
+                className="decor constellation plain"
+                aria-label="Open secret owl post"
+                onClick={() => M("secret")}
+              >
                 <span className="owl" />
-              </div>
+              </button>
             </section>
+            {active.length > 1 && (
+              <div className="session-shelf" aria-label="Active study sessions">
+                {active.slice(0, 3).map((k, i) => {
+                  const house = houses.indexOf(read(k + ":profile", {}).house);
+                  const recalled = k === id ? coverage : cards[k]?.coverage;
+                  const sources =
+                    k === id
+                      ? new Set(d.refs.map((r) => r.document_id)).size
+                      : cards[k]?.count;
+                  return (
+                    <div key={k} className="book">
+                      <button
+                        className="plain"
+                        aria-current={id === k ? "true" : undefined}
+                        onClick={() =>
+                          k === id ? go("Workspace") : switchTo(k)
+                        }
+                      >
+                        <span className={"flag f" + (house < 0 ? i : house)}>
+                          <Owl />
+                        </span>
+                        <strong>{names[k]}</strong>
+                        <small>
+                          {sources ?? "—"}{" "}
+                          {sources === 1 ? "source" : "sources"} ·{" "}
+                          {recalled ?? "—"}% recalled
+                        </small>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {id && (
               <section className="home-actions paper">
                 {ref && (
@@ -814,6 +866,26 @@ function Academy({ id, names }) {
         </aside>
       )}
       {["new", "add"].includes(modal) && <Wizard c={c} add={modal === "add"} />}
+      {modal === "secret" && (
+        <Modal title="A letter by owl post" close={close}>
+          <div className="stack">
+            <div className="owl" />
+            <h2>Dear {who},</h2>
+            <p>
+              {profile.house ? "A message from " + profile.house + ". " : ""}The
+              castle keeps a few secrets. Press Ctrl + K to open the spellbook.
+              Cast Protego when you need a quiet desk, or try Nox after dark.
+            </p>
+            {ref && <p>Someone left invisible ink on your reading desk…</p>}
+            <button
+              className="gold"
+              onClick={() => cast(ref ? "Revelio" : "Nox")}
+            >
+              {ref ? "Cast Revelio" : "Cast Nox"}
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === "sessions" && (
         <Modal title="Study sessions" close={close}>
           <div className="stack">

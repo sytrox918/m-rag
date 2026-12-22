@@ -3,7 +3,16 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip } from "recharts";
 import React, { useState } from "react";
 import Parchment from "./parchment";
 import "./parchment.css";
-import { sourceTitle, place, read, grade, percent, Rich, Modal } from "./core";
+import {
+  sourceTitle,
+  place,
+  read,
+  write,
+  grade,
+  percent,
+  Rich,
+  Modal,
+} from "./core";
 import { Hourglass, ShieldCheck, Medal, FlaskRound } from "lucide-react";
 export default function Atlas({ c, map }) {
   if (map) return <Parchment c={c} />;
@@ -47,6 +56,23 @@ function Progress({ c }) {
     streak++;
     cursor.setDate(cursor.getDate() - 1);
   }
+  const rhythm = (
+    <ResponsiveContainer width="100%" height={155}>
+      <AreaChart data={days} margin={{ left: 12, right: 12, top: 12 }}>
+        <XAxis dataKey="day" tick={{ fill: "var(--muted)", fontSize: 12 }} />
+        <Tooltip
+          contentStyle={{ background: "var(--paper)", color: "var(--ink)" }}
+        />
+        <Area
+          dataKey="minutes"
+          stroke="#a96525"
+          strokeWidth={2}
+          dot={{ r: 4, fill: "#edbd69" }}
+          fill="#d9984b"
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
   return (
     <>
       <div
@@ -70,13 +96,14 @@ function Progress({ c }) {
             {[
               "Coverage",
               "Recall accuracy",
-              "Weak passages",
+              "Review needed",
               "Study time · week",
             ].map((label, i) => {
               const Icon = [ShieldCheck, Medal, FlaskRound, Hourglass][i];
               return (
                 <div key={label} className="wood">
                   <Icon className="decor" />
+                  <span aria-hidden className="award decor" />
                   <strong>
                     {
                       [
@@ -116,6 +143,35 @@ function Progress({ c }) {
                         : m + "% · " + grade(m)}
                     </p>
                     <progress max={100} value={m || 0} />
+                    {a.length > 0 && (
+                      <details
+                        className="concept-grades"
+                        open={docs.length === 1}
+                      >
+                        <summary>
+                          {a.length} {a.length === 1 ? "concept" : "concepts"} ·
+                          View on map
+                        </summary>
+                        <div>
+                          {a.map((k) => (
+                            <button
+                              key={k}
+                              onClick={() => {
+                                write(id + ":node", k);
+                                c.go("Marauder’s Map");
+                              }}
+                            >
+                              <span>{nodes[k].title}</span>
+                              <b>{mirror ? 100 : mastery(k)}%</b>
+                              <progress
+                                value={mirror ? 100 : mastery(k)}
+                                max={100}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                   </div>
                 );
               })}
@@ -129,18 +185,28 @@ function Progress({ c }) {
               </button>
               {mirror && <em>Your wish, just for a moment…</em>}
             </article>
-            <article className="paper stack">
-              <h2>Recommended focus</h2>
-              {!weak.length && <p>No missed passages to review.</p>}
-              {weak.map((u) => (
-                <button key={u} onClick={() => c.visit(u)}>
-                  {place(d.refs.find((r) => r.unit_id === u))}
+            <div className="weekly-column">
+              <article className="paper stack">
+                <div className="spread">
+                  <h2>Weekly rhythm</h2>
+                  <small>{minutes} min</small>
+                </div>
+                {rhythm}
+              </article>
+              <article className="paper stack">
+                <h2>Recommended focus</h2>
+                {!weak.length && <p>No missed questions to review.</p>}
+                {weak.map((u) => (
+                  <button key={u} onClick={() => c.visit(u)}>
+                    {d.refs.find((r) => r.unit_id === u)?.concept ||
+                      place(d.refs.find((r) => r.unit_id === u))}
+                  </button>
+                ))}
+                <button onClick={() => c.go("Study Planner")}>
+                  Open today’s plan
                 </button>
-              ))}
-              <button onClick={() => c.go("Study Planner")}>
-                Open today’s plan
-              </button>
-            </article>
+              </article>
+            </div>
           </section>
         </>
       )}
@@ -148,13 +214,7 @@ function Progress({ c }) {
         <article className="paper stack progress-detail">
           <h2>Weekly rhythm</h2>
           <p>{minutes} minutes studied over the past seven days</p>
-          <ResponsiveContainer width="100%" height={165}>
-            <AreaChart data={days}>
-              <XAxis dataKey="day" />
-              <Tooltip />
-              <Area dataKey="minutes" stroke="#176b56" fill="#73b59d" />
-            </AreaChart>
-          </ResponsiveContainer>
+          {rhythm}
           <button onClick={() => P(true)}>The Daily Prophet</button>
         </article>
       )}

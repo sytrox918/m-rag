@@ -74,6 +74,7 @@ function Planner({ c }) {
   const unseen = refs.filter(
     (r) => !d.stats[r.unit_id]?.taught && !d.stats[r.unit_id]?.tests,
   );
+  const first = d.activity?.ref || (items.length ? pick(items[0].uid) : null);
   const save = (minutes) =>
     c.act({ op: "plan", minutes, exam, goal, scope }, () => setView("Today"));
   return (
@@ -91,161 +92,230 @@ function Planner({ c }) {
           ))}
         </div>
         {view === "Today" && (
-          <section className="paper stack agenda">
-            <div className="spread">
-              <h1>Today’s plan</h1>
-              <span>
-                {new Date().toLocaleDateString(undefined, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "short",
-                })}
-              </span>
-            </div>
-            <div className="spread">
-              <span>
-                {activityCount}{" "}
-                {activityCount === 1 ? "activity" : "activities"} · about{" "}
-                {activityCount * 4} min
-              </span>
-              <button onClick={() => setView("Schedule")}>
-                {d.minutes} min daily · Edit
-              </button>
-            </div>
-            <details>
-              <summary>Why this plan?</summary>Past errors come first, followed
-              by spaced recall, taught passages, and gaps. Your goal prioritizes
-              related passages. Each activity is estimated at four minutes.
-            </details>
-            {urgent && (
-              <button aria-pressed={cram} onClick={() => C(!cram)}>
-                Knight Bus · exam triage
-              </button>
-            )}
-            {d.pausedClip && !d.activity && (
-              <details>
-                <summary>Earlier clip saved · {clip(d.pausedClip)}</summary>
-                <button
-                  onClick={() =>
-                    c.act({ op: "resumeClip" }, () => c.go("Practice Hall"))
-                  }
-                >
-                  Resume earlier clip
-                </button>
-              </details>
-            )}
-            {d.activity && (
-              <div className="row">
-                <button
-                  className="primary"
-                  onClick={() => c.go("Practice Hall")}
-                >
-                  Resume · {d.activity.ref.concept || place(d.activity.ref)}
-                </button>
-                {d.activity.stage !== "complete" && (
+          <div className="plan-room">
+            <aside className="paper stack owl-post decor">
+              <h2>Owl Post</h2>
+              <div className="owl" />
+              <p>Dear {c.who},</p>
+              {first ? (
+                <>
+                  <p>
+                    {d.activity ? "You left off at" : "Begin with"}{" "}
+                    <b>{first.concept || place(first)}</b>. Try explaining it
+                    from memory before looking at your notes.
+                  </p>
                   <button
-                    onClick={() =>
-                      c.act({ op: "skip", uid: d.activity.ref.unit_id }, () =>
-                        write(id + ":practice", null),
-                      )
-                    }
+                    className="gold"
+                    disabled={!!c.busy}
+                    onClick={() => launch(first, items[0]?.reason)}
                   >
-                    Skip current activity
+                    {d.activity ? "Resume activity" : "Start studying"}
                   </button>
-                )}
-              </div>
-            )}
-            {items.map((i, index) => {
-              const r = pick(i.uid),
-                node = d.nodes[r?.concept_id];
-              return (
-                <article
-                  className={
-                    read(id + ":skip:" + i.uid, 0) >= 3 ? "task howler" : "task"
-                  }
-                  key={i.uid}
-                >
-                  <b>{r.concept || place(r)}</b>
-                  {node && <p>{i.reason} · 4 min</p>}
-                  {node && (
-                    <div className="concept-details">
-                      <div className="row">
-                        {node.parents.length ? "Prerequisites" : "Foundation"}
-                        {node.parents.map((key) => (
-                          <button onClick={() => openMap(key)} key={key}>
-                            {d.nodes[key].title}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        title={r.source_name}
-                        onClick={() => c.visit(i.uid)}
-                      >
-                        Watch {clip(r)}
-                      </button>
-                      <button onClick={() => openMap(r.concept_id)}>
-                        View on map
-                      </button>
-                    </div>
-                  )}
-                  {!node && <p>{i.reason} · 4 min</p>}
-                  <div className="row">
-                    {!(d.activity && node) && (
-                      <button
-                        className={!d.activity && !index ? "primary" : ""}
-                        onClick={() => launch(pick(i.uid), i.reason)}
-                      >
-                        {d.activity && d.activity.ref.unit_id !== i.uid
-                          ? "Read passage"
-                          : "Start now"}
-                      </button>
-                    )}
-                    <button
-                      onClick={() =>
-                        c.act({ op: "skip", uid: i.uid }, () => {
-                          c.O({
-                            uid: i.uid,
-                            text: "Skipped " + place(pick(i.uid)),
-                          });
-                          write(
-                            id + ":skip:" + i.uid,
-                            read(id + ":skip:" + i.uid, 0) + 1,
-                          );
-                        })
-                      }
-                    >
-                      Skip until tomorrow
-                    </button>
-                  </div>
-                  {read(id + ":skip:" + i.uid, 0) >= 3 && (
-                    <strong>
-                      Howler · Skipped {read(id + ":skip:" + i.uid, 0)} times
-                    </strong>
-                  )}
-                </article>
-              );
-            })}
-            {!items.length &&
-              !Object.values<any>(d.lectureStatus || {}).some(
-                (s) => s.status !== "ready",
-              ) && (
+                </>
+              ) : (
                 <p>
                   {refs.length
-                    ? "Nothing else is due. Open Coverage to choose a passage."
-                    : "Add a source at your reading desk to build a study plan."}
+                    ? "Your owl has no more assignments for today."
+                    : "Add materials at your desk to receive your first assignment."}
                 </p>
               )}
-            {d.events
-              .filter(
-                (e) =>
-                  e[1] === "correct" &&
-                  new Date(e[2] * 1000).toDateString() ===
-                    new Date().toDateString(),
-              )
-              .map((e, i) => (
-                <small key={i}>✓ {place(pick(e[0]))}</small>
-              ))}
-          </section>
+              <button onClick={() => c.go("Workspace")}>Reading desk</button>
+            </aside>
+            <section className="paper stack agenda">
+              <div className="spread">
+                <h1>Today’s plan</h1>
+                <span>
+                  {new Date().toLocaleDateString(undefined, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </span>
+              </div>
+              <div className="spread">
+                <span>
+                  {activityCount}{" "}
+                  {activityCount === 1 ? "activity" : "activities"} · about{" "}
+                  {activityCount * 4} min
+                </span>
+                <button onClick={() => setView("Schedule")}>
+                  {d.minutes} min daily · Edit
+                </button>
+              </div>
+              <details>
+                <summary>Why this plan?</summary>Past errors come first,
+                followed by spaced recall, taught passages, and gaps. Your goal
+                prioritizes related passages. Each activity is estimated at four
+                minutes.
+              </details>
+              {urgent && (
+                <button aria-pressed={cram} onClick={() => C(!cram)}>
+                  Knight Bus · exam triage
+                </button>
+              )}
+              {d.pausedClip && !d.activity && (
+                <details>
+                  <summary>Earlier clip saved · {clip(d.pausedClip)}</summary>
+                  <button
+                    onClick={() =>
+                      c.act({ op: "resumeClip" }, () => c.go("Practice Hall"))
+                    }
+                  >
+                    Resume earlier clip
+                  </button>
+                </details>
+              )}
+              {d.activity && (
+                <div className="row">
+                  <button
+                    className="primary"
+                    onClick={() => c.go("Practice Hall")}
+                  >
+                    Resume · {d.activity.ref.concept || place(d.activity.ref)}
+                  </button>
+                  {d.activity.stage !== "complete" && (
+                    <button
+                      onClick={() =>
+                        c.act({ op: "skip", uid: d.activity.ref.unit_id }, () =>
+                          write(id + ":practice", null),
+                        )
+                      }
+                    >
+                      Skip current activity
+                    </button>
+                  )}
+                </div>
+              )}
+              {items.map((i, index) => {
+                const r = pick(i.uid),
+                  node = d.nodes[r?.concept_id];
+                return (
+                  <article
+                    className={
+                      read(id + ":skip:" + i.uid, 0) >= 3
+                        ? "task howler"
+                        : "task"
+                    }
+                    key={i.uid}
+                  >
+                    <b>{r.concept || place(r)}</b>
+                    {node && <p>{i.reason} · 4 min</p>}
+                    {node && (
+                      <div className="concept-details">
+                        <div className="row">
+                          {node.parents.length ? "Prerequisites" : "Foundation"}
+                          {node.parents.map((key) => (
+                            <button onClick={() => openMap(key)} key={key}>
+                              {d.nodes[key].title}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          title={r.source_name}
+                          onClick={() => c.visit(i.uid)}
+                        >
+                          Watch {clip(r)}
+                        </button>
+                        <button onClick={() => openMap(r.concept_id)}>
+                          View on map
+                        </button>
+                      </div>
+                    )}
+                    {!node && <p>{i.reason} · 4 min</p>}
+                    <div className="row">
+                      {!(d.activity && node) && (
+                        <button
+                          className={!d.activity && !index ? "primary" : ""}
+                          onClick={() => launch(pick(i.uid), i.reason)}
+                        >
+                          {d.activity && d.activity.ref.unit_id !== i.uid
+                            ? "Read passage"
+                            : "Start now"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() =>
+                          c.act({ op: "skip", uid: i.uid }, () => {
+                            c.O({
+                              uid: i.uid,
+                              text: "Skipped " + place(pick(i.uid)),
+                            });
+                            write(
+                              id + ":skip:" + i.uid,
+                              read(id + ":skip:" + i.uid, 0) + 1,
+                            );
+                          })
+                        }
+                      >
+                        Skip until tomorrow
+                      </button>
+                    </div>
+                    {read(id + ":skip:" + i.uid, 0) >= 3 && (
+                      <strong>
+                        Howler · Skipped {read(id + ":skip:" + i.uid, 0)} times
+                      </strong>
+                    )}
+                  </article>
+                );
+              })}
+              {!items.length &&
+                !Object.values<any>(d.lectureStatus || {}).some(
+                  (s) => s.status !== "ready",
+                ) && (
+                  <p>
+                    {refs.length
+                      ? "Nothing else is due. Open Coverage to choose a passage."
+                      : "Add a source at your reading desk to build a study plan."}
+                  </p>
+                )}
+              {d.events
+                .filter(
+                  (e) =>
+                    e[1] === "correct" &&
+                    new Date(e[2] * 1000).toDateString() ===
+                      new Date().toDateString(),
+                )
+                .map((e, i) => (
+                  <small key={i}>✓ {place(pick(e[0]))}</small>
+                ))}
+            </section>
+            <aside className="paper stack roadmap decor">
+              <h2>
+                {c.lore === "hogwarts" ? "O.W.L. roadmap" : "Study roadmap"}
+              </h2>
+              {d.goal && (
+                <p>
+                  <b>Goal</b>
+                  <br />
+                  {d.goal}
+                </p>
+              )}
+              {d.exam && (
+                <p>
+                  <b>Exam date</b>
+                  <br />
+                  {d.exam}
+                </p>
+              )}
+              <div>
+                <b>Material covered</b>
+                <progress
+                  aria-label="Material covered"
+                  value={refs.length - unseen.length}
+                  max={refs.length || 1}
+                />
+                <small>
+                  {refs.length - unseen.length} of {refs.length} studied
+                </small>
+              </div>
+              <button onClick={() => setView("Coverage")}>View coverage</button>
+              {concepts.length > 0 && (
+                <button onClick={() => c.go("Marauder’s Map")}>
+                  Explore prerequisites
+                </button>
+              )}
+            </aside>
+          </div>
         )}
         {view === "Schedule" && (
           <section className="paper stack">
@@ -825,6 +895,7 @@ export default function Learn({ c, planner }) {
               onClick={() => begin(i)}
             >
               <Icon />
+              <span aria-hidden className="challenge-art" />
               <h2>{g}</h2>
               {
                 [

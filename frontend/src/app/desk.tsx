@@ -14,6 +14,7 @@ import {
   titles,
   modes,
 } from "./core";
+import { Mentor } from "./admission";
 import { motion } from "motion/react";
 import { Bookmark, Glasses, Feather, Mic, Plus, Minus } from "lucide-react";
 
@@ -158,7 +159,7 @@ function Tutor({ c, r }) {
   return (
     <aside className="paper stack">
       <h2>AI Tutor</h2>
-      <div className="prof decor" />
+      <Mentor c={c} />
       <div className="row">
         {[
           "Explain this page",
@@ -367,7 +368,15 @@ function Teacher({ c }) {
   const [id, I] = useSaved(c.id + ":lesson", ""),
     [lesson, L] = useState<any>(),
     [picker, K] = useState(!id),
-    [mode, M] = useState("study_room"),
+    [mode, M] = useState(
+      {
+        Structured: "lecture_hall",
+        Socratic: "socratic",
+        Practical: "study_room",
+        "Simple explanations": "simple",
+        "Exam preparation": "exam",
+      }[c.profile.style] || "study_room",
+    ),
     [seg, S] = useState(0),
     [cc, C] = useState(true),
     [speaking, A] = useState(false),
@@ -468,13 +477,7 @@ function Teacher({ c }) {
               key={title}
               onClick={() => M(modes[i])}
             >
-              <div
-                style={{
-                  backgroundPosition:
-                    (i % 3) * 50 + "% " + Math.floor(i / 3) * 100 + "%",
-                  filter: "hue-rotate(" + i * 9 + "deg)",
-                }}
-              />
+              <div className={"class-art hall-" + i} />
               <h2>{title}</h2>
               {c.lore === "hogwarts" && (
                 <p>
@@ -669,7 +672,7 @@ function Teacher({ c }) {
         />
       </section>
       <aside className="paper stack">
-        <div className={"prof decor " + (speaking ? "pulse" : "")} />
+        <Mentor c={c} speaking={speaking} />
         <h2>{speaking ? "Speaking…" : "Lesson outline"}</h2>
         {lesson.outline.map((t) => (
           <button

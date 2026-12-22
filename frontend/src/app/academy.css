@@ -1,0 +1,1019 @@
+﻿/* The art has a 1672 × 941 coordinate system. Controls are real HTML. */
+.admission-veil {
+  position: fixed;
+  inset: 0;
+  background: #1d130e;
+  z-index: 20;
+}
+.admission {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  z-index: 21;
+  background: #291b14;
+  --ink: #402516;
+  --muted: #624429;
+  --edge: #af8b59;
+  --paper: #fff8e7;
+  --green: #235c46;
+  color-scheme: light;
+  color: var(--ink);
+  font-family: "Arial", "Inter Variable", sans-serif;
+  container-type: inline-size;
+}
+.admission-stage {
+  position: relative;
+  width: 100%;
+  height: max(100dvh, 55cqw);
+  background: url(/admission.webp) center / 100% 100% no-repeat;
+  font-size: 1.02cqw;
+  line-height: 1.28;
+}
+.admission-stage > h2 {
+  position: absolute;
+  inset: 3.1% 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7cqw;
+  color: #ffeec2;
+  font-size: 1.95cqw;
+  text-shadow: 0 2px 3px #160600;
+}
+.admission-stage h2 {
+  font-family: inherit;
+  letter-spacing: -0.04em;
+  font-weight: 720;
+}
+.admission-stage > h2 span,
+.admission-stage > h2 svg {
+  color: #f2c376;
+}
+.admission-stage > h2 svg {
+  width: 2.1cqw;
+  height: 2.6cqw;
+}
+.admission-stage > h2 i {
+  opacity: 0.55;
+  font-style: normal;
+}
+.admission-stage button {
+  background: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 4px;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.admission-stage .exit-admission {
+  position: absolute;
+  right: 2%;
+  top: 3%;
+  width: 2.7cqw;
+  height: 2.7cqw;
+  border: 1px solid #c79858;
+  color: #ffe4ad;
+  background: #342013aa;
+  border-radius: 50%;
+}
+.exit-admission:hover {
+  filter: brightness(1.4);
+}
+.scroll-steps {
+  position: absolute;
+  left: 23.7%;
+  width: 52.6%;
+  top: 11.7%;
+  height: 8.9%;
+  display: flex;
+}
+.scroll-steps button {
+  flex: 1;
+  position: relative;
+  flex-direction: column;
+  gap: 0.18cqw;
+  padding-top: 0.6cqw;
+  letter-spacing: -0.03em;
+}
+.scroll-steps button + button:before {
+  content: "";
+  position: absolute;
+  top: 37%;
+  left: -3%;
+  width: 6%;
+  border-top: 2px solid #b38a50;
+}
+.scroll-steps small {
+  font-size: 0.93em;
+}
+.scroll-steps button:hover,
+.scroll-steps [aria-current] {
+  color: #883122;
+}
+.stamp-step {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(#aa3a27, #781914);
+  border: 0.22cqw double #d86b50;
+  outline: 1px solid #651510;
+  color: #ffe7a8;
+  width: 2.4cqw;
+  aspect-ratio: 1;
+  border-radius: 48% 52% 49% 55%;
+  box-shadow:
+    0 0.16cqw 0.25cqw #29120166,
+    inset 0 0 0.25cqw #481610;
+  font-weight: 700;
+}
+.stamp-step.done {
+  background: #376e38;
+  color: #fff7bb;
+  border-color: #9eba62;
+  outline-color: #294e27;
+}
+.stamp-step svg {
+  width: 75%;
+  height: 75%;
+}
+.admission-stage section {
+  position: absolute;
+  text-align: center;
+}
+.letter {
+  left: 8.5%;
+  top: 38.4%;
+  height: 43.8%;
+  width: 21.1%;
+}
+.sorting {
+  left: 70.55%;
+  top: 36.6%;
+  height: 48%;
+  width: 21.1%;
+}
+.admission-stage section h2 {
+  font-size: 1.49em;
+  line-height: 1.1;
+}
+.admission-stage section p {
+  font-size: 1.08em;
+  padding-top: 0.16em;
+}
+.admission-fields {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+}
+.letter .admission-fields {
+  height: 77%;
+  margin-top: 5.5%;
+}
+.sorting .admission-fields {
+  height: 44%;
+  margin-top: 5%;
+}
+.admission-stage label {
+  font-size: 0.98em;
+  line-height: 1.25;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+}
+.admission-stage :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  display: block;
+  margin: 0.22em 0 0;
+  min-height: 0;
+  height: 2.04em;
+  padding: 0.18em 0.46em;
+  border: 1px solid #bfa079;
+  background: #fffcf0bf;
+  color: #332217;
+  font-weight: 450;
+  border-radius: 0.34em;
+  box-shadow:
+    inset 0 1px 3px #82450a1c,
+    0 1px #fff8;
+}
+.admission-stage input:focus,
+.admission-stage select:focus {
+  outline: 2px solid #a36e29;
+  outline-offset: 1px;
+}
+.admission-stage input[type="range"] {
+  accent-color: #bb8134;
+  border: none;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  height: 1.4em;
+}
+.trunk {
+  left: 36.8%;
+  width: 26.4%;
+  top: 25%;
+  height: 60%;
+  color: #ffefcd;
+}
+.blackboard {
+  position: absolute;
+  top: 5%;
+  width: 100%;
+  text-shadow: 0 1px 2px #1b0e06;
+}
+.blackboard p {
+  margin-top: 0.48em;
+  font-size: 1em !important;
+}
+.file-spells {
+  position: absolute;
+  left: 17%;
+  top: 33.5%;
+  width: 66%;
+  height: 28%;
+  border: 2px dashed #f3d29e9c;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-radius: 0.55em;
+  padding: 0.26em;
+  background: linear-gradient(#684c3844, #fbc27522);
+}
+.file-spells button {
+  font-size: 0.85em;
+  flex-direction: column;
+  gap: 0.22em;
+  text-shadow: 0 1px 3px #0e0300;
+}
+.file-spells svg {
+  width: 2.45em;
+  height: 2.45em;
+  fill: #fff2cd;
+  stroke: #945432;
+  filter: drop-shadow(0 0 7px #efb76588);
+}
+.file-spells button:nth-child(1) svg,
+.file-spells button:nth-child(4) svg {
+  stroke: #aa2420;
+}
+.file-spells button:nth-child(3) svg {
+  stroke: #305990;
+}
+.file-spells button:hover,
+.hovering .file-spells {
+  background: #f7cc7f33;
+  box-shadow: 0 0 1em #f3cc70;
+}
+.trunk .open-vault,
+.trunk .manifest {
+  position: absolute;
+  top: 65.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  gap: 0.3em;
+  color: #321708;
+  background: linear-gradient(#fff1cf, #e8bc79);
+  padding: 0.47em 0.88em;
+  border: 1px solid #76471f;
+  box-shadow:
+    inset 0 0 0 2px #e0b677,
+    0 2px 6px #190500aa;
+  font-weight: 640;
+}
+.trunk .manifest {
+  top: 81%;
+  background: #351b0ee8;
+  color: #ffdfaa;
+  border-color: #c79657;
+  box-shadow: 0 2px 4px #24100c88;
+  font-size: 0.93em;
+}
+.trunk .open-vault:hover,
+.trunk .manifest:hover {
+  filter: brightness(1.15);
+}
+.trunk svg {
+  max-height: 100%;
+}
+.mentor-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3%;
+  height: 35%;
+  margin-top: 4%;
+}
+.mentor-cards button {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  gap: 0.3em;
+  border: 1px solid #b89369;
+  background: #fff9e533;
+  box-shadow: 0 1px #fff9;
+  font-size: 0.91em;
+  padding: 0.26em;
+  line-height: 1.12;
+}
+.mentor-cards button[aria-pressed="true"],
+.mentor-cards button:hover {
+  background: #b47c353a;
+  border-color: #85521f;
+  box-shadow:
+    inset 0 0 0 1px #a8763e,
+    0 2px 4px #5a301344;
+  color: #3d2313;
+}
+.portrait {
+  display: block;
+  aspect-ratio: 1;
+  background: url(/portraits.webp) left center / 300% 100% no-repeat;
+  filter: drop-shadow(0 2px 1px #46241033);
+}
+.portrait.m1 {
+  background-position: center;
+}
+.portrait.m2 {
+  background-position: right;
+}
+.mentor-cards .portrait {
+  height: 52%;
+  max-width: 100%;
+}
+.mentor-cards small {
+  font-size: 0.84em;
+}
+.mentor-cards button:hover .portrait {
+  transform: translateY(-4%);
+}
+.sorting .hat-secret {
+  position: absolute;
+  bottom: 103%;
+  width: 42%;
+  height: 22%;
+  left: 29%;
+  border-radius: 50%;
+}
+.hat-secret:hover {
+  box-shadow: 0 0 25px #ffdc8138;
+}
+.admission-foot {
+  position: sticky;
+  bottom: 0;
+  height: max(52px, 8.65dvh);
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+  padding: 0.5em 2.5%;
+  background: linear-gradient(#402a1b, #21150f);
+  color: #ffe2ab;
+  border-top: 3px double #cf9b56;
+  box-shadow: 0 -3px 14px #27160f55;
+  z-index: 1;
+}
+.admission-stage {
+  margin-bottom: min(-52px, -8.65dvh);
+}
+.admission-foot > div {
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(12px, 1cqw, 19px);
+}
+.admission-foot strong,
+.admission-foot span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.admission-foot button {
+  font-size: clamp(13px, 1cqw, 20px);
+}
+.admission-foot .gold {
+  font: 700 clamp(15px, 1.12cqw, 22px) var(--font-sans);
+  padding: 0.64em 1.2em;
+}
+@media (min-aspect-ratio: 20/9) and (min-width: 1051px) {
+  .admission {
+    max-width: 194dvh;
+    margin: auto;
+    box-shadow: 0 0 35px #0008;
+  }
+}
+@media (max-aspect-ratio: 3/2) and (min-width: 1051px) {
+  .admission-stage {
+    height: 65cqw;
+    margin-top: max(0px, calc(50dvh - 33cqw));
+    margin-bottom: 0;
+  }
+  .admission-foot {
+    position: fixed;
+    width: 100%;
+  }
+}
+@media (max-width: 1050px) {
+  .admission {
+    background:
+      linear-gradient(#20140cad, #25170999),
+      url(/room.png) center / cover fixed;
+  }
+  .admission-stage {
+    height: auto;
+    margin: 0 auto;
+    background: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 14px 32px;
+    gap: 28px;
+    font-size: 16px;
+  }
+  .admission-stage > h2 {
+    position: static;
+    font-size: clamp(17px, 4vw, 26px);
+    gap: 7px;
+    padding-right: 30px;
+  }
+  .admission-stage > h2 svg {
+    height: 30px;
+    width: 25px;
+  }
+  .admission-stage .exit-admission {
+    top: 19px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+  }
+  .scroll-steps,
+  .admission-stage section {
+    position: relative;
+    inset: auto;
+    width: min(100%, 520px);
+    height: auto;
+    scroll-margin: 20px 0 100px;
+  }
+  .scroll-steps {
+    height: 62px;
+    background: #ffebc6;
+    border: 3px double #a27238;
+  }
+  .scroll-steps button strong,
+  .scroll-steps button + button:before {
+    display: none;
+  }
+  .scroll-steps button {
+    padding-top: 10px;
+  }
+  .stamp-step {
+    width: 30px;
+    border-width: 3px;
+  }
+  .admission-stage section {
+    background: url(/grain.svg), radial-gradient(#fff4d9, #efd1a2);
+    padding: 24px;
+    border: 4px double #a77b4b;
+    border-radius: 6px;
+    box-shadow: 0 5px 20px #160b07aa;
+  }
+  .admission-stage .letter {
+    padding-top: min(28%, 145px);
+  }
+  .admission-stage .letter:before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 0;
+    padding-top: 29%;
+    content: "";
+    background: url(/admission.webp) 9.1% 27.8% / 410% auto no-repeat;
+  }
+
+  .admission-fields {
+    gap: 12px;
+  }
+  .admission-stage label {
+    font-size: 15px;
+  }
+  .admission-stage input:not([type="checkbox"]),
+  .admission-stage select {
+    height: 40px;
+  }
+  .admission-stage .trunk {
+    aspect-ratio: 0.85;
+    min-height: 380px;
+    background: url(/admission.webp) center 55% / 360% auto;
+    overflow: hidden;
+    font-size: clamp(14px, 3.4vw, 19px);
+  }
+  .blackboard {
+    top: 5%;
+    left: 0;
+  }
+  .trunk .file-spells {
+    top: 35%;
+    height: 28%;
+    width: 60%;
+    left: 20%;
+  }
+  .trunk .manifest {
+    top: 82%;
+  }
+  .trunk .open-vault {
+    top: 67%;
+  }
+  .mentor-cards {
+    height: 170px;
+  }
+  .admission-stage .sorting {
+    margin-top: 45px;
+    padding-top: 34px;
+  }
+  .sorting .hat-secret {
+    bottom: calc(100% - 22px);
+    height: 100px;
+    width: 140px;
+    left: calc(50% - 70px);
+    background: url(/admission.webp) 87% 24.4% / 980px auto;
+    clip-path: polygon(
+      12% 66%,
+      33% 58%,
+      37% 29%,
+      47% 12%,
+      56% 11%,
+      68% 30%,
+      57% 27%,
+      65% 59%,
+      88% 65%,
+      69% 78%,
+      53% 85%,
+      34% 78%
+    );
+  }
+  .admission-foot {
+    height: auto;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+  .admission-foot > div {
+    flex-basis: 100%;
+  }
+  .admission-foot strong {
+    display: none;
+  }
+  .admission-foot button,
+  .admission-foot .gold {
+    flex: 1 0 auto;
+    padding: 8px;
+    font-size: 13px;
+  }
+  .admission-foot button svg {
+    display: none;
+  }
+}
+
+/* One illustration per room. Each quarter of the atlas covers the viewport. */
+.shell:not(.focus):is(
+    .room-library,
+    .room-classroom,
+    .room-planner,
+    .room-map,
+    .room-practice,
+    .room-progress
+  )::before {
+  --w: max(100vw + 4px, 177.78dvh + 4px);
+  --h: max(56.25vw + 4px, 100dvh + 4px);
+  --x: 1;
+  --y: 1;
+  background:
+    linear-gradient(#21140729, #170c0444),
+    url(/rooms.webp) calc(50% + var(--x) * var(--w) / 2)
+      calc(50% + var(--y) * var(--h) / 2) / calc(2 * var(--w))
+      calc(2 * var(--h)) no-repeat;
+}
+.shell:not(.focus):is(.room-classroom, .room-planner)::before {
+  --x: -1;
+}
+.shell:not(.focus):is(.room-practice, .room-planner, .room-map)::before {
+  --y: -1;
+}
+.shell:not(.focus) header.mast.wood {
+  background:
+    url(/grain.svg), linear-gradient(90deg, #442819, #684631 47%, #42291b);
+  border-block: 3px double #c39860;
+  box-shadow:
+    inset 0 0 0 3px #311b1080,
+    inset 0 0 0 4px #edc88a5e,
+    0 3px 10px #170a06a6;
+}
+.shell:not(.focus) .study-views.wood {
+  border: 3px double #d3a86f;
+}
+.shell:not(.focus) .study-views button[aria-current] {
+  background: url(/grain.svg), linear-gradient(#316357, #1c4039);
+  color: #fff0c8;
+  box-shadow: inset 0 0 0 1px #c9a870;
+}
+.shell:not(.focus) .home .hero {
+  background:
+    url(/grain.svg),
+    radial-gradient(ellipse at 80% 40%, #835233, transparent 56%),
+    linear-gradient(115deg, #512f1c, #27140d);
+  box-shadow:
+    0 0 0 3px #352015,
+    0 0 0 4px #b6864b,
+    0 12px 28px #100500aa,
+    inset 0 0 48px #130704ad;
+}
+.home .welcome.ribbon {
+  font: 650 clamp(18px, 1.9vw, 26px)/1.25 var(--font-serif);
+  padding-block: 14px 10px;
+  margin-bottom: 24px;
+}
+.home .constellation.plain {
+  pointer-events: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+}
+.home .constellation:hover .owl {
+  filter: drop-shadow(0 0 14px #ffc35b99);
+}
+.home .hero progress::-webkit-progress-value {
+  background: linear-gradient(#acd683, #3a9265);
+  box-shadow: 0 0 8px #a5ef61;
+}
+.home .hero .eyebrow {
+  color: #f4cd89;
+}
+.session-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+.session-shelf .book .plain {
+  min-height: 91px;
+  padding-right: 12px;
+}
+.session-shelf strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.session-shelf .book:has([aria-current]) {
+  border-color: #f3cb84;
+}
+@media (min-width: 721px) {
+  .shell main:has(.session-shelf) {
+    padding-block: 24px;
+  }
+  .home:has(.session-shelf) .hero {
+    padding-block: 36px;
+  }
+  .home .constellation.plain {
+    max-width: 280px;
+  }
+  .home .study-summary {
+    color: #d0eab1;
+  }
+}
+@media (max-width: 720px) {
+  .session-shelf {
+    display: none;
+  }
+  .home .welcome.ribbon {
+    padding-inline: 28px;
+  }
+}
+.shell.focus .eyebrow {
+  color: var(--green);
+}
+/* The reading desk and faculty */
+.faculty.decor {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  background:
+    url(/grain.svg),
+    radial-gradient(ellipse at 20% 70%, #99623a, transparent 50%),
+    linear-gradient(#543320, #372017);
+  color: #fff0cb;
+  border: 3px double #d7ab6c;
+  box-shadow: 0 2px 6px #1b0b0755;
+  padding: 8px 12px 0;
+}
+.faculty.decor:hover,
+.faculty.decor[aria-pressed="true"] {
+  background-color: #663c23;
+  outline: 1px solid #ffd27e;
+}
+.faculty.decor.talking {
+  box-shadow: 0 0 15px #55dace90;
+  border-color: #8fdacc;
+}
+.faculty .portrait {
+  flex: none;
+  width: 28%;
+  max-width: 96px;
+  align-self: flex-end;
+}
+.faculty small {
+  color: #f3ddb9;
+  display: block;
+  margin: 4px auto 10px;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.faculty strong {
+  font: 600 19px/1.1 var(--font-serif);
+}
+.shell:not(.focus) .teacher > section.wood {
+  background:
+    url(/grain.svg), radial-gradient(ellipse at top, #37564b, #152c26 85%);
+  border: 6px ridge #906039;
+  outline: 2px solid #ba975c;
+}
+.scene .class-art {
+  background-image: url(/rooms.webp);
+  background-size: 201% auto;
+  background-position: right 10%;
+  border: 2px solid #ab804b;
+}
+.scene .hall-1 {
+  background-position: left 10%;
+}
+.scene .hall-2 {
+  background-position: right 90%;
+}
+.scene .hall-3 {
+  background-position: left 90%;
+}
+.scene .hall-4 {
+  background-image: url(/room.png);
+  background-size: cover;
+  background-position: left 66%;
+}
+.scene .hall-5 {
+  background-image: url(/room.png);
+  background-size: 175% auto;
+  background-position: right 45%;
+}
+.shell:not(.focus) .reader-layout > section.paper {
+  border: 4px double #967043;
+}
+.plan-room {
+  display: grid;
+  align-items: start;
+  gap: clamp(22px, 2vw, 34px);
+}
+.plan-room > aside {
+  display: none;
+}
+.plan-room .agenda {
+  padding: clamp(18px, 2vw, 36px);
+}
+.plan-room .agenda .task {
+  border-top: 1px solid #9367384a;
+}
+.shell:not(.focus) .agenda .task:not(.howler):hover {
+  background: #5284430d;
+}
+.plan-room .roadmap progress {
+  display: block;
+  margin: 12px 0 5px;
+}
+@media (min-width: 1150px) {
+  .shell:not(.focus) .planner:has(.plan-room) {
+    max-width: 1290px;
+  }
+  .shell:not(.focus) .plan-room {
+    grid-template-columns: 1fr minmax(530px, 2.2fr) 1fr;
+  }
+  .shell:not(.focus) .plan-room > aside {
+    display: flex;
+    flex-direction: column;
+    margin-top: 28px;
+    padding: 22px;
+    line-height: 1.52;
+    font-size: 15px;
+  }
+  .plan-room > aside h2 {
+    text-align: center;
+    border-bottom: 1px solid #aa805050;
+    padding-bottom: 10px;
+  }
+  .plan-room > aside.owl-post .owl {
+    width: 165px;
+    height: 165px;
+  }
+  .plan-room > aside button {
+    width: 100%;
+    font-size: 14px;
+  }
+}
+/* Illustrated challenges and awards from the supplied reference sheets */
+.shell.lumos .challenges svg,
+.shell:not(.focus) .medals svg.decor {
+  display: none;
+}
+.lumos .challenge-art {
+  --cx: 62%;
+  --cy: 33%;
+  display: block;
+  width: 54px;
+  aspect-ratio: 1;
+  margin: 0 auto 4px;
+  background: url(/practice.webp) var(--cx) var(--cy) / 1903.846% auto;
+  mix-blend-mode: multiply;
+  mask-image: radial-gradient(ellipse at center, black 58%, transparent 73%);
+}
+.challenges button:nth-child(3n + 2) .challenge-art {
+  --cx: 74.86%;
+}
+.challenges button:nth-child(3n) .challenge-art {
+  --cx: 87.74%;
+}
+.challenges button:nth-child(n + 4) .challenge-art {
+  --cy: 56.24%;
+}
+.challenges button:nth-child(n + 7) .challenge-art {
+  --cy: 79.8%;
+}
+.shell:not(.focus) .challenges {
+  background: url(/grain.svg), linear-gradient(#5e3924, #311a0d);
+  padding: 18px;
+  border: 5px double #b88854;
+  outline: 3px solid #251209;
+  gap: 14px;
+  width: min(920px, 100%);
+  margin: 0 auto 20px;
+}
+.shell:not(.focus) .challenges button {
+  min-height: 138px;
+  padding: 12px;
+  border: 4px double #b48d5d;
+  box-shadow:
+    0 3px 8px #17090088,
+    inset 0 0 20px #a5632545;
+}
+.shell:not(.focus) .challenges h2 {
+  font-size: 21px;
+}
+.medals .award {
+  display: block;
+  float: left;
+  width: clamp(50px, 5vw, 72px);
+  aspect-ratio: 1;
+  margin-right: 12px;
+  background: url(/honours.webp) 9.59% 20.81% / 1596.77% auto;
+  mask-image: radial-gradient(ellipse at center, black 57%, transparent 73%);
+}
+.medals > div:nth-child(2) .award {
+  background-position-x: 32.54%;
+}
+.medals > div:nth-child(3) .award {
+  background-position-x: 55.39%;
+}
+.medals > div:nth-child(4) .award {
+  background-position-x: 78.02%;
+}
+.shell:not(.focus) .medals > div:first-child {
+  background: url(/grain.svg), linear-gradient(#3b6945, #254636);
+  border-color: #eec575;
+}
+@media (max-width: 720px) {
+  .medals .award {
+    float: none;
+    width: 48px;
+    margin: 0 auto 6px;
+  }
+  .medals > div {
+    text-align: center;
+  }
+  .shell:not(.focus) .challenges {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    padding: 9px;
+  }
+  .shell:not(.focus) .challenges button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .shell:not(.focus) .challenges h2 {
+    font-size: 18px;
+  }
+  .shell:not(.focus) .challenges button:last-child {
+    grid-column: 1/-1;
+  }
+}
+
+.weekly-column {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.concept-grades {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.concept-grades summary {
+  padding-bottom: 10px;
+  color: var(--muted);
+}
+.concept-grades > div {
+  max-height: 218px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a67a49 transparent;
+}
+.concept-grades button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid #b68e5c66;
+  text-align: left;
+  padding: 12px 9px;
+}
+.concept-grades button:hover {
+  background: #b27e3220;
+}
+.concept-grades progress {
+  height: 7px;
+  margin: 0;
+  grid-column: 1/-1;
+}
+@media (min-width: 1051px) and (min-aspect-ratio: 19/10) {
+  .admission-stage {
+    height: max(100dvh, 51cqw);
+  }
+  .admission-stage section input:not([type="checkbox"]),
+  .admission-stage select {
+    height: 1.86em;
+  }
+  .admission-stage .sorting .admission-fields {
+    margin-top: 3%;
+  }
+}
+
+.shell:not(.focus) .challenges {
+  align-items: stretch;
+}
+@media (max-width: 385px) {
+  .admission-stage section {
+    padding-inline: 15px;
+  }
+  .admission-stage section h2 {
+    font-size: 20px;
+  }
+  .admission-stage .mentor-cards {
+    height: auto;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .mentor-cards button {
+    display: grid;
+    grid-template-columns: 60px 1fr;
+    gap: 2px 8px;
+    text-align: left;
+    align-items: end;
+    padding: 3px 6px;
+  }
+  .mentor-cards button .portrait {
+    grid-row: 1/3;
+    height: 56px;
+  }
+  .mentor-cards small {
+    align-self: start;
+  }
+  .admission-stage .trunk {
+    background-size: 360% 174%;
+  }
+  .admission-stage .file-spells {
+    font-size: 12px;
+  }
+  .admission-foot button,
+  .admission-foot .gold {
+    font-size: 12px;
+  }
+  .scroll-steps button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 900px) {
+  .mapbar:not(:has(.map-zoom)) .finder {
+    grid-column: 1/-1;
+  }
+}

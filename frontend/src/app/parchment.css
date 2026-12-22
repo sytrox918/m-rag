@@ -109,24 +109,6 @@
   padding: 7px 14px;
   box-shadow: 0 2px 4px #61260833;
 }
-.grounds .react-flow__controls {
-  background: #fff0cb;
-  border: 1px solid #895123;
-  left: auto;
-  right: 12px;
-  bottom: 0;
-}
-.grounds .react-flow__controls-button {
-  min-height: 30px;
-  width: 31px;
-  background: transparent;
-  color: #5f3415;
-  border-radius: 0;
-  padding: 6px;
-}
-.grounds .react-flow__controls-button:hover {
-  background: #edcc8c;
-}
 .stamp,
 .stamp[aria-pressed],
 .stamp:hover {
@@ -356,9 +338,6 @@
     display: none;
   }
 }
-.grounds .react-flow__controls {
-  bottom: 20px;
-}
 .grounds .react-flow {
   padding-top: 0;
 }
@@ -399,7 +378,7 @@
   .mapbar select {
     width: 100%;
   }
-  .mapbar .finder:only-of-type:nth-last-child(2) {
+  .mapbar select {
     grid-column: 1/-1;
   }
   .mapbar .results {
@@ -418,5 +397,69 @@
   }
   .atlas-sheet {
     --height: clamp(630px, 75dvh, 800px);
+  }
+}
+
+/* The dossier retains the full concept name. Reserve space for the next row. */
+.grounds .inscription {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  padding-block: 4px 0;
+  font-size: 16.5px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.grounds .imprint {
+  background-image:
+    url(/grain.svg),
+    radial-gradient(ellipse at 27% 17%, #fff3bc63, transparent 43%),
+    linear-gradient(131deg, transparent 30%, #410d0552);
+  border-radius: 46% 54% 43% 57% / 54% 42% 58% 46%;
+}
+.grounds .imprint svg {
+  border-color: #ffe09791;
+}
+.grounds .imprint.locked svg {
+  border-color: #92673885;
+}
+.dossier details .stack {
+  margin-top: 10px;
+}
+
+.map-zoom {
+  display: flex;
+  gap: 4px;
+}
+.map-zoom button {
+  padding: 7px;
+}
+.map-zoom button:hover {
+  border-color: #efc472;
+}
+@media (max-width: 900px) {
+  .mapbar .map-zoom {
+    order: 4;
+    justify-content: flex-end;
+  }
+  .mapbar .finder {
+    grid-column: 1;
+  }
+  .mapbar .finder input {
+    min-width: 0;
+  }
+  .mapbar .map-zoom button {
+    min-width: 0;
+    padding: 6px;
+  }
+}
+@media (min-width: 901px) {
+  .grounds .traveller {
+    bottom: auto;
+    top: 3px;
+    left: calc(50% + 36px);
+    max-width: 85px;
+    font-size: 15px;
+    z-index: 1;
   }
 }
