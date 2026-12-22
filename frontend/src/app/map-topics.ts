@@ -5,6 +5,15 @@
   mastery: number;
   until?: number;
   mechanism?: string;
+  fragile?: boolean;
+  repairFor?: string;
+  finding?: {
+    result: string;
+    choice?: string;
+    correction?: string;
+    quote?: string;
+    path?: string[];
+  };
 };
 type Bridge = { a: string; b: string };
 

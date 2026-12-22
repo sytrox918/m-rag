@@ -32,9 +32,13 @@ def normalize(s):
     return " ".join(s.casefold().strip().rstrip("?.!").split())
 
 
+def placeholder(option):
+    return bool(re.fullmatch(r"(?:(?:in)?correct(?: answer| option)?|wrong(?: answer)?|distractor(?: [a-d1-4])?|option [a-d1-4]|alternative [1-3])", normalize(option)))
+
+
 def prepare_choices(question, distractors):
     options = [x.strip() for x in [question["answer"], *distractors]]
-    if len(options) != 4 or len({normalize(x) for x in options if normalize(x)}) != 4:
+    if any(placeholder(x) for x in options) or len(options) != 4 or len({normalize(x) for x in options if normalize(x)}) != 4:
         raise ValueError("The choices overlap. Try generating the question again.")
     answer = options[0]
     random.SystemRandom().shuffle(options)
@@ -105,7 +109,7 @@ def practice_choice(prompt, seen=(), *, evidence=""):
             wrong = q.pop("distractors")
             result = prepare_choices(q, wrong)
         except ValueError:
-            correction += ("Your last options overlapped. Use three separate misconceptions instead. "
+            correction += ("Your last options overlapped or contained placeholders. Supply the full answer texts, never labels like Correct or Wrong. "
                            "Rejected options: " + json.dumps([q["answer"], *wrong])[:500] + "\n")
             continue
         terms = _question_terms(q["question"])

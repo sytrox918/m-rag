@@ -75,10 +75,13 @@ const studyViews = [
   { label: "Chat", route: "Library chat", Icon: MessagesSquare },
   { label: "Marauder’s Map", route: tabs[3], Icon: MapIcon },
 ];
+const practiceQuestion = tabs[4] + "/question";
 function routeFromHash() {
   try {
     const route = decodeURIComponent(location.hash.slice(1));
-    return [...tabs, "Library chat", "Teacher"].includes(route)
+    return [...tabs, "Library chat", "Teacher", practiceQuestion].includes(
+      route,
+    )
       ? route
       : tabs[0];
   } catch {
@@ -153,7 +156,8 @@ function Root() {
   return <Academy key={active} id={active} names={names} />;
 }
 function Academy({ id, names }) {
-  const [tab, T] = useState(() => (id ? routeFromHash() : tabs[0])),
+  const [screen, T] = useState(() => (id ? routeFromHash() : tabs[0])),
+    tab = screen === practiceQuestion ? tabs[4] : screen,
     [modal, M] = useState(""),
     [notice, error] = useState(""),
     [busy, B] = useState(""),
@@ -215,6 +219,7 @@ function Academy({ id, names }) {
   const ref = d.refs.find((r) => r.unit_id === uid) || d.refs[0];
   const pending = jobs.filter((j) => ["queued", "running"].includes(j.status));
   const refresh = () => dash.refetch();
+  const resumePractice = () => go(practiceQuestion);
   const go = (t) => {
     M("");
     F(false);
@@ -264,9 +269,15 @@ function Academy({ id, names }) {
       );
       if (after) after(result);
       if (
-        !["tip", "chat", "diary", "diary_answer", "simplify", "step"].includes(
-          body.op,
-        )
+        ![
+          "tip",
+          "chat",
+          "diary",
+          "diary_answer",
+          "simplify",
+          "step",
+          "analogy",
+        ].includes(body.op)
       )
         await refresh();
       return result;
@@ -428,7 +439,7 @@ function Academy({ id, names }) {
     if (!id) return M("new");
     if (!ref) return M("add");
     if (practicePending) {
-      go("Practice Hall");
+      resumePractice();
       if (d.activity?.stage === "question") {
         const message = "Spinning the Time-Turner back to where you stopped…";
         error(message);
@@ -444,7 +455,7 @@ function Academy({ id, names }) {
     if (item)
       return act(
         { op: "start", ...item },
-        () => go("Practice Hall"),
+        () => resumePractice(),
         "Spinning the Time-Turner back to where you stopped…",
       );
     go("Study Planner");
@@ -574,6 +585,8 @@ function Academy({ id, names }) {
     ? [monster, ...active.filter((k) => k !== monster)]
     : active;
   const c = {
+    resumePractice,
+    practiceOpen: screen === practiceQuestion,
     round,
     setRound,
     card,

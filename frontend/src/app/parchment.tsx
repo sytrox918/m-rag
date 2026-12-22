@@ -31,6 +31,7 @@ function sourceLabel(name: string) {
   return lecture?.[1] || name;
 }
 const states = {
+  fragile: "Fragile",
   master: "Mastered",
   learning: "Developing",
   miss: "Misconception",
@@ -59,7 +60,15 @@ function Seal({ data }: any) {
         aria-hidden
       >
         <i className={"pennant " + data.state}>
-          {data.locked ? <Lock /> : data.index + 1}
+          {data.state === "fragile" ? (
+            <svg viewBox="0 0 20 20">
+              <path fill="currentColor" d="M8 0h6L9 8h7L6 20l3-9H3Z" />
+            </svg>
+          ) : data.locked ? (
+            <Lock />
+          ) : (
+            data.index + 1
+          )}
         </i>
       </span>
       <span className="inscription">{data.label}</span>
@@ -225,6 +234,10 @@ export default function Parchment({ c }) {
     [unlocked, U] = useSaved(id + ":unlocked", []);
   const [filter, F] = useState(""),
     [tips, setTips] = useState<Record<string, string>>({});
+  const [hobby, setHobby] = useSaved(
+    id + ":map-hobby",
+    c.profile.hobby || "Cooking",
+  );
   const [mobile, setMobile] = useState(window.innerWidth <= 720);
   const [, tick] = useState(0);
   useEffect(() => {
@@ -255,8 +268,26 @@ export default function Parchment({ c }) {
         members.get(k)!.flatMap((key) => d.nodes[key].parents as string[]),
       ),
     ].filter((p) => d.nodes[p] && representative.get(p) !== k);
+  function repairNeeded(key: string) {
+    const seen = new Set<string>(),
+      stack = [key];
+    let broken = "";
+    while (stack.length) {
+      const next = stack.pop()!;
+      if (seen.has(next)) continue;
+      seen.add(next);
+      for (const parent of d.nodes[next]?.parents || []) {
+        if (d.nodes[parent]?.fragile) broken = parent;
+        stack.push(parent);
+      }
+    }
+    return broken;
+  }
   const locked = (k: string) =>
-    !unlocked.includes(k) && required(k).some((p) => d.nodes[p].mastery < 0.75);
+    !!repairNeeded(k) ||
+    (!nodes[k]?.fragile &&
+      !unlocked.includes(k) &&
+      required(k).some((p) => d.nodes[p].mastery < 0.75));
   const canonical = representative.get(saved) || saved;
   const selected = nodes[canonical]
       ? canonical
@@ -276,19 +307,33 @@ export default function Parchment({ c }) {
     keys.find((k) => nodes[k].ref.unit_id === d.activity?.ref?.unit_id) ||
     keys.find((k) => nodes[k].ref.unit_id === c.ref?.unit_id);
   const status = (k) =>
-    vals(k).outcome === "missed"
-      ? "miss"
-      : locked(k)
-        ? "locked"
-        : current === k
-          ? "current"
-          : mastery(k) >= 75
-            ? "master"
-            : "learning";
+    nodes[k].fragile
+      ? "fragile"
+      : vals(k).outcome === "missed"
+        ? "miss"
+        : locked(k)
+          ? "locked"
+          : current === k
+            ? "current"
+            : mastery(k) >= 75
+              ? "master"
+              : "learning";
+  const traces = new Map();
+  for (const topic of Object.values<any>(d.nodes)) {
+    const finding = topic.finding;
+    if (!finding?.path || !d.nodes[finding.path.at(-1)]?.fragile) continue;
+    finding.path
+      .slice(1)
+      .forEach((parent, i) => traces.set(finding.path[i], parent));
+  }
   const weakest = (k) =>
-    vals(k).outcome === "missed"
-      ? parents(k).sort((a, b) => mastery(a) - mastery(b))[0]
-      : null;
+    traces.has(k)
+      ? traces.get(k)
+      : nodes[k].finding || nodes[k].fragile
+        ? null
+        : vals(k).outcome === "missed"
+          ? parents(k).sort((a, b) => mastery(a) - mastery(b))[0]
+          : null;
   function changeMap(key: string) {
     setDoc(key);
     F("");
@@ -443,6 +488,7 @@ export default function Parchment({ c }) {
   };
 
   const gap = n && weakest(selected);
+  const broken = n && repairNeeded(selected);
   const selectedIndex = keys.indexOf(selected);
   const review = n && reviewTime(vals(selected), d.exam);
   return (
@@ -591,7 +637,7 @@ export default function Parchment({ c }) {
                       </button>
                     ))}
                   {doc && d.lectureStatus?.[doc] && (
-                    <p>Lecture concepts · {d.lectureStatus[doc].status}</p>
+                    <p>Mapping concepts · {d.lectureStatus[doc].status}</p>
                   )}
                   {!documents.size && (
                     <button onClick={() => c.go("Workspace")}>
@@ -618,6 +664,103 @@ export default function Parchment({ c }) {
                   <i>{states[status(selected)]}</i>
                 </div>
                 <h2>{n.title}</h2>
+                {n.fragile && (
+                  <div className="quiz-note review">
+                    <b>⚡ Fragile foundation</b>
+                    <p>
+                      Review this step, then pass the diagnostic to return to{" "}
+                      {d.nodes[n.repairFor || ""]?.title ||
+                        "the original topic"}
+                      .
+                    </p>
+                    <Rich>{n.mechanism}</Rich>
+                  </div>
+                )}
+                {broken ? (
+                  <button className="primary" onClick={() => jumpTo(broken)}>
+                    Repair {d.nodes[broken].title} →
+                  </button>
+                ) : locked(selected) ? (
+                  <button onClick={() => U([...unlocked, selected])}>
+                    Alohomora · Unlock override
+                  </button>
+                ) : (d.activity && d.activity.stage !== "complete") ||
+                  (!d.activity && c.round) ? (
+                  <button
+                    className="primary"
+                    onClick={() => c.resumePractice()}
+                  >
+                    Resume practice
+                  </button>
+                ) : (
+                  <button
+                    className="primary"
+                    disabled={!!c.busy}
+                    onClick={() =>
+                      c.act(
+                        {
+                          op: "diagnostic",
+                          node: selected,
+                          override: unlocked.includes(selected),
+                        },
+                        () => {
+                          c.setRound(null);
+                          c.resumePractice();
+                        },
+                        "Preparing prediction and reasoning…",
+                      )
+                    }
+                  >
+                    {n.fragile ? "Check this foundation" : "Start diagnostic"}
+                  </button>
+                )}
+                {n.finding?.choice && (
+                  <details className="map-mistake">
+                    <summary>{n.finding.result} · Review reasoning</summary>
+                    <p>{n.finding.choice}</p>
+                    <b>Correction</b>
+                    <Rich>{n.finding.correction}</Rich>
+                    <blockquote>{n.finding.quote}</blockquote>
+                  </details>
+                )}
+                <details className="map-analogy" open={!!n.fragile}>
+                  <summary>Explain through {hobby || "an interest"}</summary>
+                  <div className="stack">
+                    <label>
+                      Personal interest
+                      <input
+                        value={hobby}
+                        maxLength={80}
+                        placeholder="Music, gaming, cooking…"
+                        onChange={(e) => setHobby(e.target.value)}
+                      />
+                    </label>
+                    <button
+                      disabled={!!c.busy || !hobby.trim()}
+                      onClick={() =>
+                        c.act(
+                          {
+                            op: "analogy",
+                            uid: n.ref.unit_id,
+                            text: n.title,
+                            context: { hobby, mechanism: n.mechanism },
+                          },
+                          (v) =>
+                            setTips((old) => ({
+                              ...old,
+                              [selected + hobby]: v.text,
+                            })),
+                          "Matching roles and causes…",
+                        )
+                      }
+                    >
+                      Explain with {hobby}
+                    </button>
+                    {tips[selected + hobby] && (
+                      <Rich>{tips[selected + hobby]}</Rich>
+                    )}
+                  </div>
+                </details>
                 {keys.length > 1 && (
                   <div className="map-pages">
                     <button
@@ -646,7 +789,7 @@ export default function Parchment({ c }) {
                         new Date(review.due).toLocaleDateString()}
                   </small>
                 )}
-                {gap && (
+                {gap && nodes[gap] && !broken && (
                   <button className="alert" onClick={() => choose(gap)}>
                     Suspected gap · {nodes[gap].title}
                   </button>
@@ -731,33 +874,6 @@ export default function Parchment({ c }) {
                 </button>
                 {tips[selected] && <Rich>{tips[selected]}</Rich>}
 
-                {locked(selected) ? (
-                  <button onClick={() => U([...unlocked, selected])}>
-                    Alohomora · Unlock override
-                  </button>
-                ) : d.activity || c.round ? (
-                  <button
-                    className="primary"
-                    onClick={() => c.go("Practice Hall")}
-                  >
-                    Resume unfinished practice
-                  </button>
-                ) : (
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      c.setRound({
-                        mode: 2,
-                        started: Date.now(),
-                        ids: [n.ref.unit_id],
-                        node: selected,
-                      });
-                      c.go("Practice Hall");
-                    }}
-                  >
-                    Start diagnostic
-                  </button>
-                )}
                 {Object.keys(c.names).some(
                   (k) => k !== id && !read(k + ":archive"),
                 ) && (
@@ -796,7 +912,7 @@ export default function Parchment({ c }) {
                       {e.correct ? "✓" : "Review"} {e.q}
                     </small>
                   ))}
-                <Rich>{n.mechanism}</Rich>
+                {!n.fragile && <Rich>{n.mechanism}</Rich>}
               </motion.aside>
             )}
           </div>

@@ -497,3 +497,50 @@
 .mapbar .map-scope option {
   font-size: 14px;
 }
+.legend .fragile,
+.stamp .pennant.fragile {
+  background: #a33a1d;
+  color: #fff2d1;
+  box-shadow:
+    0 0 0 2px #ffca6f,
+    0 0 10px #942515aa;
+}
+.stamp .pennant.fragile {
+  width: 32px;
+  height: 38px;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 80%,
+    74% 78%,
+    59% 100%,
+    40% 78%,
+    21% 93%,
+    0 82%
+  );
+}
+.stamp:has(.fragile) .inscription {
+  background: #752519;
+  color: #fff0ce;
+  outline: 2px solid #d88a4f;
+}
+.dossier .map-analogy,
+.map-mistake,
+.dossier .quiz-note {
+  border-left: 3px solid var(--edge);
+  padding: 10px 12px;
+  background: #c292421c;
+  overflow-wrap: anywhere;
+}
+.dossier .map-analogy input {
+  margin-top: 5px;
+  width: 100%;
+}
+.dossier .map-mistake,
+.dossier .quiz-note.review {
+  border-color: #b33f25;
+}
+.grounds .legend {
+  flex-wrap: wrap;
+  justify-content: center;
+}
