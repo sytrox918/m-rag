@@ -182,11 +182,30 @@ def dashboard():
                 history=g["history"],graphRevision=graph_rev)
 
 
+_lesson_events = set()
+_lesson_event_lock = threading.Lock()
+
+
 def run(body):
+    if body["op"] not in ("lesson", "mode", "alternate"):
+        return _run(body)
+    key = (body["id"], body["revision"])
+    with _lesson_event_lock:
+        if key in _lesson_events:
+            raise HTTPException(409, "The teacher is already preparing this turn.")
+        _lesson_events.add(key)
+    try:
+        return _run(body)
+    finally:
+        with _lesson_event_lock:
+            _lesson_events.discard(key)
+
+
+def _run(body):
     op=body["op"]
     if op=="lesson":
-        state=store.read(body["id"])
         with store.edit(body["id"],body["revision"]) as state:
+            state["one_segment_per_turn"] = True
             event=TypeAdapter(StudentEvent).validate_python(body["event"])
             teacher.dispatch(state,event)
             if event.type=="answer" and state.get("attempts")==1 and state["phase"]=="checkpoint":

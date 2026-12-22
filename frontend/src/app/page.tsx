@@ -244,8 +244,10 @@ function Academy({ id, names }) {
         ? read("previous", "lumos")
         : (write("previous", theme), "focus"),
     );
+  const taskPending = useRef(false);
   async function task(fn, msg = "Consulting the archives…") {
-    if (busy) return false;
+    if (taskPending.current) return false;
+    taskPending.current = true;
     B(msg);
     V("");
     error("");
@@ -255,6 +257,7 @@ function Academy({ id, names }) {
       error(String(e));
       return false;
     } finally {
+      taskPending.current = false;
       B("");
       V("");
     }

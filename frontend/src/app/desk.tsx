@@ -640,6 +640,7 @@ function Teacher({ c }) {
     return () => sessionStorage.removeItem(key);
   }, [c.id, picker, r?.unit_id, lesson?.current_source?.unit_id]);
   function next() {
+    if (c.busy) return;
     if (seg + 1 < lesson.speech.length) {
       write(c.id + ":seg:" + id + ":" + lesson.revision, seg + 1);
       S(seg + 1);
@@ -876,6 +877,7 @@ function Teacher({ c }) {
           </button>
         )}
         <audio
+          key={position + ":" + voice}
           hidden={fallback || voice === "silent"}
           ref={audio}
           controls
@@ -889,7 +891,8 @@ function Teacher({ c }) {
               Math.floor((a.currentTime / a.duration) * text.split(" ").length),
             );
           }}
-          onEnded={() => {
+          onEnded={(event) => {
+            if (event.currentTarget !== audio.current || !event.currentTarget.ended) return;
             write(position + ":" + voice, 0);
             if (lesson.phase === "explaining" || lesson.phase === "opening")
               next();
@@ -920,7 +923,7 @@ function Teacher({ c }) {
             ))}
           </select>
           {lesson.available_events.includes("continue") && (
-            <button className="gold" onClick={next}>
+            <button className="gold" disabled={!!c.busy} onClick={next}>
               Continue →
             </button>
           )}

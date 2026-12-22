@@ -89,6 +89,8 @@ def explain(state):
     samples, checkpoints = lesson_steps(state)
     offset = state["offset"]
     end = next(point for point in checkpoints if point > offset)
+    if state.get("one_segment_per_turn"):
+        end = min(end, offset + 1)
     refs = samples[offset:end]
     state.update(phase="explaining", refs=refs, segments=len(refs), cursor=refs[0]["slide"] - 1,
                  speech=[material.explain(state, ref) for ref in refs])
@@ -123,12 +125,15 @@ def advance(state):
     if state["phase"] == "opening":
         enter(state, 0)
         return
-    samples, _ = lesson_steps(state)
+    samples, checkpoints = lesson_steps(state)
     if state["phase"] == "explaining":
         from study.coach import record
         for source in state["refs"]:
             record(state, source, "taught")
         state["offset"] += state["segments"]
+        if state.get("one_segment_per_turn") and state["offset"] not in checkpoints and state["offset"] < len(samples):
+            explain(state)
+            return
         ref = state["refs"][-1]
         state.update(cursor=ref["slide"] - 1, pending=assessment.exercise(ref), attempts=0)
         show(state, "checkpoint", state["pending"]["question"], ref)
