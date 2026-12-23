@@ -1,6 +1,40 @@
-# Local architecture
+# Owlery architecture
 
-The application is a modular Python process with a durable job directory, a SQLAlchemy library and a separately running Ollama server. The default profile targets 16 GB system memory and 8 GB GPU memory. Streamlit, the optional FastAPI process and CLI use the same service layer. Run all commands from the repository root with consistent settings.
+Owlery serves a static Next.js application and a FastAPI backend from the same local address. The backend owns imports, retrieval, lesson transitions and model calls. A separate Ollama process generates explanations and reads selected images. Folio, the Streamlit entry point, calls the Python services directly.
+
+```mermaid
+flowchart LR
+    Student[Browser] --> Web[Next.js static export]
+    Web --> API[FastAPI]
+    API --> Jobs[Import worker]
+    API --> Study[Lessons and practice]
+    API --> RAG[Retrieval and grounded answers]
+    Folio[Streamlit] --> Jobs
+    Folio --> RAG
+    Jobs --> DB[(Workspace library)]
+    RAG --> DB
+    Study --> DB
+    Jobs --> Model[Ollama]
+    RAG --> Model
+    Study --> Model
+```
+
+## Where to make a change
+
+| Location | Responsibility |
+| --- | --- |
+| `frontend/src/app/` | Navigation and session state in `page.tsx`, the classroom in `desk.tsx`, practice in `practice.tsx`, and the interactive map in `parchment.tsx`. |
+| `api/main.py`, `api/owlery.py`, `api/study.py` | Workspace selection, static serving, academy dashboard and streamed actions, lesson APIs and speech synthesis. |
+| `services/`, `ingestion/` | Import scheduling and recovery, file parsers, model access, embeddings and preview generation. |
+| `retrieval/`, `rag/` | Candidate search, fusion, query planning, grounding and citation checks. |
+| `study/` | Study plans, lesson state transitions, assessments, concept extraction, mastery and prerequisite diagnostics. |
+| `storage/`, `config/` | SQLAlchemy models, index access and runtime settings. |
+
+## Workspaces and persistence
+
+A workspace is a collection of study materials. A classroom lesson is a saved activity inside that workspace. The browser sends the workspace identifier with API requests. FastAPI validates it and sets a request-scoped context that the storage and job services use when selecting paths. The previous Folio library uses the base data directory. Named workspaces use `DATA_DIR/study-workspaces/<id>/`.
+
+The database holds indexed sources and learning state. Originals, images and job checkpoints also occupy the filesystem. Browser storage holds interface state such as reader notes, playback positions and the current practice round. A database backup alone therefore covers only part of the student's work.
 
 ## Import lifecycle
 
@@ -52,6 +86,24 @@ Both search paths accept a document filter. Comparison plans interleave independ
 
 Generated topic labels aid search. The answer prompt receives evidence content rather than the enriched search string. Claim verification is a separate local generation pass with the same weights. The rendered answer is built exclusively from accepted statements. This design reduces unsupported text but is not a proof of correctness.
 
+## Classroom turns and audio
+
+1. The student opens a saved lesson. The frontend receives its revision, current phase, speech segments, sources and permitted actions.
+2. Continue submits a lesson event to `/api/owlery/act`. The browser guards concurrent actions. The academy API rejects a second in-flight event for the same lesson revision within the process. The store checks the revision again when saving.
+3. The teacher state machine selects the next passage, checkpoint or reply. For an explanation, the local model streams text. The API sends narration updates over the action response as server-sent events.
+4. Once a sentence boundary is available, the browser requests audio from `/api/tutor-speech`. It plays sentences in order and reconciles the streamed text with the saved turn. Audio for recent sentences is cached in memory by text, voice and rate.
+5. The browser records elapsed times from Continue to first text, audio readiness and playback. Saved lessons groups recorded samples by voice and first or later turn. These are browser measurements and include time spent waiting for playback permission.
+
+Local narration uses the host speech engine. Regional voices use Microsoft online speech. A raised hand preserves the current lesson position while the student asks a source-related question.
+
+## Concept maps and practice
+
+The academy map renders prerequisite relationships with React Flow. Lecture concepts point back to source passages, so a student can move from a node to a page or recording timestamp. The map offers source-specific and combined session views.
+
+A concept diagnostic starts with a prediction and a causal reasoning question. Passing the reasoning tier opens a 45-second plain-language challenge. A mapped misconception can trigger a 30-second probe of an earlier prerequisite. The result distinguishes a fragile foundation that needs repair from an isolated slip. See `study/diagnostics.py` for transitions and deadlines and `study/studio_bkt.py` for mastery updates.
+
+Practice Hall has separate menu and question routes. The backend keeps the active activity, while the frontend keeps round order and progress. Returning to the menu allows the student to resume the current activity.
+
 ## Compute and storage
 
 | Function | Implementation |
@@ -62,7 +114,7 @@ Generated topic labels aid search. The answer prompt receives evidence content r
 | Low-memory mode | Preserve fusion order if BGE is unloaded and available RAM is below RERANK_MIN_AVAILABLE_MB |
 | Local index | SQLite WAL, FTS5 triggers and streamed vector scans |
 | Optional external database | PostgreSQL full text and pgvector cosine distance, HNSW on local_embeddings |
-| Concept graph | NetworkX, streamed metadata and prerequisite ordering, PyVis rendering |
+| Folio graph | NetworkX and PyVis for the Streamlit graph |
 
 Ollama calls share a lock under DATA_DIR. Within a process, waiting tutor calls take priority over the next enrichment call. Ollama controls actual device placement and model eviction. The Qwen3-VL text and vision paths use a prefilled empty thinking block with structured JSON. Other models use the chat API. Invalid or truncated responses are retried once. CPU models load lazily. Running the interface and API in separate processes can duplicate CPU weights.
 
