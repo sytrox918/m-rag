@@ -14,6 +14,7 @@ from config.settings import settings
 
 
 from contextvars import ContextVar
+narration_listener = ContextVar("narration_listener", default=None)
 token_listener = ContextVar("owlery_tokens", default=None)
 
 
@@ -66,6 +67,14 @@ class OllamaService:
                 if match:
                     current = match[1]
                     listener(current[len(visible):])
+                    if set(fields) == {"explanation"} and narration_listener.get():
+                        try:
+                            decoded = json.loads('"' + current + '"')
+                        except ValueError:
+                            pass
+                        else:
+                            if current != visible:
+                                narration_listener.get()(decoded)
                     visible = current
             result.update(response=content,message={"content":content})
             return result

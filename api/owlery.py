@@ -17,7 +17,7 @@ from pydantic import TypeAdapter
 from config.settings import settings
 from services import library_service, previews, workspaces
 from services.jobs import jobs
-from services.ollama_service import token_listener, ollama
+from services.ollama_service import token_listener, narration_listener, ollama
 from study import material, coach, studio, media, teacher, store, assessment, lecture, diagnostics
 from study.schemas import StudentEvent
 
@@ -442,6 +442,8 @@ async def act(body:dict):
         # Keep generated answer keys out of the browser while a quiz is being prepared.
         if body.get("op") not in {"start","choices","advance","diagnostic","tier","check","analogy"}:
             token_listener.set(lambda t:messages.put({"token":t}))
+        if body.get("op") == "lesson" and body.get("event", {}).get("type") == "continue":
+            narration_listener.set(lambda text: messages.put({"narration": text}))
         try:
             messages.put({"result":run(body)})
         except Exception as exc:
@@ -455,7 +457,7 @@ async def act(body:dict):
                 yield ": waiting\n\n"
                 continue
             yield "data: "+json.dumps(event)+"\n\n"
-            if "token" not in event:
+            if "result" in event or "error" in event:
                 break
     return StreamingResponse(stream(),media_type="text/event-stream",headers={"Cache-Control":"no-store"})
 

@@ -146,7 +146,13 @@ export async function api(id, path, body?: any, signal?: AbortSignal) {
   if (path === "owlery/act") return res;
   return res.json();
 }
-export async function stream(id, body, show, signal) {
+export async function stream(
+  id,
+  body,
+  show,
+  signal,
+  narration?: (text: string) => void,
+) {
   const res = await api(id, "owlery/act", body, signal);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "",
@@ -162,6 +168,7 @@ export async function stream(id, body, show, signal) {
       const event = JSON.parse(line.slice(5));
       if (event.error) throw Error(event.error);
       if ("result" in event) return event.result;
+      if (event.narration) narration?.(event.narration);
       if (event.token) {
         txt += event.token;
         show(txt.replaceAll("\\n", " "));

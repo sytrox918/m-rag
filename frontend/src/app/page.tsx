@@ -262,13 +262,19 @@ function Academy({ id, names }) {
       V("");
     }
   }
-  async function act(body, after?: (v: any) => void, msg?: string) {
+  async function act(
+    body,
+    after?: (v: any) => void,
+    msg?: string,
+    narration?: (text: string) => void,
+  ) {
     return task(async () => {
       const result = await stream(
         id,
         { revision: d.revision, ...body },
         V,
         control.current.signal,
+        narration,
       );
       if (after) after(result);
       if (

@@ -608,17 +608,152 @@ function Teacher({ c }) {
       load("");
     }
   }
-  const send = (type, extra = {}) =>
-    c.act(
+  const playback = useRef<any>(null);
+  const sending = useRef(false);
+  const pendingAdvance = useRef(false);
+  const audioCache = useRef(new Map<string, Blob>());
+  const timings = picker ? read("classroom-latency", []) : [];
+  const timingGroups = new Map<string, any[]>();
+  for (const sample of timings) {
+    const group =
+      sample.voice + " / " + (sample.first ? "first turn" : "later turns");
+    if (!timingGroups.has(group)) timingGroups.set(group, []);
+    timingGroups.get(group)!.push(sample);
+  }
+  function timingSummary(samples, metric) {
+    const sorted = samples
+      .map((row) => row[metric])
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b);
+    if (!sorted.length) return "n/a";
+    return [0.5, 0.95]
+      .map((q) => (sorted[Math.ceil(q * sorted.length) - 1] / 1000).toFixed(2))
+      .join(" / ");
+  }
+  const attemptCount = useRef(0);
+  const rate =
+    c.profile.voice === "Slow"
+      ? 0.8
+      : c.profile.voice === "Brisk"
+        ? 1.2
+        : lesson?.speech_rate;
+  function stopPlayback() {
+    pendingAdvance.current = false;
+    playback.current?.controller.abort();
+    playback.current = null;
+    const player = audio.current;
+    player?.pause();
+    player?.removeAttribute("src");
+    player?.load();
+  }
+  useEffect(() => () => stopPlayback(), [id, picker, voice]);
+  function newPlayback(measure = false) {
+    stopPlayback();
+    const turn = {
+      controller: new AbortController(),
+      sentences: [] as string[],
+      index: 0,
+      active: false,
+      final: false,
+      revision: null,
+      position: "",
+      offset: 0,
+      started: performance.now(),
+      measure,
+      first: measure && attemptCount.current++ === 0,
+      textMs: null,
+      readyMs: null,
+      recorded: false,
+    };
+    playback.current = turn;
+    return turn;
+  }
+  async function playSentence(turn) {
+    const player = audio.current;
+    const sentence = turn.sentences[turn.index];
+    if (
+      !player ||
+      !sentence ||
+      turn.active ||
+      turn.controller.signal.aborted ||
+      voice === "silent"
+    )
+      return;
+    turn.active = true;
+    try {
+      const cacheKey = JSON.stringify([sentence, voice, rate]);
+      let blob = audioCache.current.get(cacheKey);
+      if (!blob) {
+        const res = await fetch("/api/tutor-speech", {
+          method: "POST",
+          signal: turn.controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Study-Session": c.id,
+          },
+          body: JSON.stringify({ text: sentence, voice, rate }),
+        });
+        if (!res.ok) throw Error("Speech unavailable");
+        blob = await res.blob();
+        if (turn.controller.signal.aborted) return;
+        if (audioCache.current.size >= 24)
+          audioCache.current.delete(audioCache.current.keys().next().value!);
+        audioCache.current.set(cacheKey, blob);
+      }
+      if (turn.controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      turn.controller.signal.addEventListener(
+        "abort",
+        () => URL.revokeObjectURL(url),
+        { once: true },
+      );
+      player.src = url;
+      player.currentTime = turn.offset;
+      turn.offset = 0;
+      turn.readyMs ??= Math.round(performance.now() - turn.started);
+      player.play().catch(() => {});
+    } catch {
+      if (!turn.controller.signal.aborted) fall(true);
+    }
+  }
+  const sentences = (value: string) =>
+    value
+      .trim()
+      .split(/(?<=[.!?])\s+/u)
+      .filter(Boolean);
+  async function send(type, extra = {}) {
+    if (c.busy || sending.current) return;
+    sending.current = true;
+    let turn;
+    if (type === "continue" && voice !== "silent") {
+      turn = newPlayback(true);
+      fall(false);
+    }
+    const result = await c.act(
       {
         op: "lesson",
         id,
         revision: lesson.revision,
         event: { type, ...extra },
       },
-      accept,
-      "Preparing the next explanation…",
+      (l) => {
+        if (turn) turn.revision = l.revision;
+        accept(l);
+      },
+      "Preparing the next explanation...",
+      (partial) => {
+        if (!turn || turn !== playback.current) return;
+        turn.textMs ??= Math.round(performance.now() - turn.started);
+        const complete = sentences(partial).slice(0, -1);
+        if (complete.length > turn.sentences.length) {
+          turn.sentences = complete;
+          void playSentence(turn);
+        }
+      },
     );
+    sending.current = false;
+    if (!result && turn && turn === playback.current) stopPlayback();
+  }
   useEffect(() => {
     if (picker || lesson?.phase !== "checkpoint") return;
     const timer = setTimeout(() => {
@@ -647,55 +782,39 @@ function Teacher({ c }) {
     } else if (lesson.available_events.includes("continue")) send("continue");
   }
   useEffect(() => {
-    A(false);
-    fall(false);
-    W(0);
     if (!text || picker || voice === "silent") return;
-    const controller = new AbortController();
-    const player = audio.current;
-    let url = "",
-      alive = true;
-    fetch("/api/tutor-speech", {
-      signal: controller.signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Study-Session": c.id },
-      body: JSON.stringify({
-        text,
-        voice,
-        rate:
-          c.profile.voice === "Slow"
-            ? 0.8
-            : c.profile.voice === "Brisk"
-              ? 1.2
-              : lesson.speech_rate,
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw Error("Speech unavailable. Use captions.");
-        const blob = await res.blob();
-        if (alive && audio.current) {
-          url = URL.createObjectURL(blob);
-          audio.current.src = url;
-          audio.current.currentTime = read(
-            position + ":" + voice,
-            read(position, 0),
-          );
-          audio.current.play().catch(() => {});
-        }
-      })
-      .catch(() => {
-        if (alive) fall(true);
-      });
-    return () => {
-      alive = false;
-      controller.abort();
-      player?.pause();
-      player?.removeAttribute("src");
-      player?.load();
-      window.speechSynthesis?.cancel();
-      URL.revokeObjectURL(url);
-    };
+    const parts = sentences(text);
+    let turn = playback.current;
+    if (
+      !turn ||
+      turn.revision !== lesson.revision ||
+      turn.final ||
+      !turn.sentences.every((line, i) => line === parts[i])
+    ) {
+      turn = newPlayback();
+      turn.index = Math.min(
+        read(position + ":" + voice + ":sentence", 0),
+        parts.length - 1,
+      );
+      turn.offset = read(position + ":" + voice, 0);
+      fall(false);
+    }
+    turn.position = position;
+    turn.final = true;
+    turn.sentences = parts;
+    turn.textMs ??= Math.round(performance.now() - turn.started);
+    if (turn.index >= parts.length) {
+      // A short streamed explanation may finish before its final event arrives.
+      turn.index = parts.length - 1;
+    } else void playSentence(turn);
+    W(0);
   }, [position, text, picker, voice]);
+  useEffect(() => {
+    if (pendingAdvance.current && !picker && !c.busy && !sending.current) {
+      pendingAdvance.current = false;
+      next();
+    }
+  }, [picker, c.busy, position]);
   if (picker && !creating)
     return (
       <section className="class-library">
@@ -712,6 +831,41 @@ function Teacher({ c }) {
             </button>
           </div>
           {voices}
+          {timingGroups.size > 0 && (
+            <details>
+              <summary>Classroom playback timing</summary>
+              <p>
+                Seconds from Continue, shown as median / 95th percentile. First
+                turn means the first voiced Continue since opening Teacher.
+              </p>
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "Voice and turn",
+                      "Samples",
+                      "First text",
+                      "Audio ready",
+                      "Playing",
+                    ].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from(timingGroups, ([group, rows]) => (
+                    <tr key={group}>
+                      <th>{group}</th>
+                      <td>{rows.length}</td>
+                      {["text", "ready", "playback"].map((k) => (
+                        <td key={k}>{timingSummary(rows, k)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
           {!c.d.lessons.length && (
             <p>
               Choose a classroom to begin your first lesson. Your place will be
@@ -877,25 +1031,76 @@ function Teacher({ c }) {
           </button>
         )}
         <audio
-          key={position + ":" + voice}
           hidden={fallback || voice === "silent"}
           ref={audio}
           controls
-          onPlay={() => A(true)}
+          onPlaying={() => {
+            A(true);
+            const turn = playback.current;
+            if (turn?.measure && !turn.recorded) {
+              turn.recorded = true;
+              const key = "classroom-latency";
+              write(key, [
+                ...read(key, []).slice(-499),
+                {
+                  voice,
+                  first: turn.first,
+                  text: turn.textMs,
+                  ready: turn.readyMs,
+                  playback: Math.round(performance.now() - turn.started),
+                },
+              ]);
+            }
+          }}
           onPause={() => A(false)}
           onTimeUpdate={(e) => {
             const a = e.currentTarget;
-            if (a.currentSrc && !a.ended)
+            if (
+              playback.current?.position === position &&
+              a.currentSrc &&
+              !a.ended
+            )
               write(position + ":" + voice, a.currentTime);
-            W(
-              Math.floor((a.currentTime / a.duration) * text.split(" ").length),
-            );
+            const turn = playback.current;
+            if (turn && turn.position === position && a.duration > 0) {
+              const count = (sentence: string) => sentence.split(/\s+/).length;
+              const before = turn.sentences
+                .slice(0, turn.index)
+                .reduce((n, line) => n + count(line), 0);
+              W(
+                before +
+                  Math.floor(
+                    (a.currentTime / a.duration) *
+                      count(turn.sentences[turn.index] || ""),
+                  ),
+              );
+            }
           }}
           onEnded={(event) => {
-            if (event.currentTarget !== audio.current || !event.currentTarget.ended) return;
-            write(position + ":" + voice, 0);
+            if (
+              event.currentTarget !== audio.current ||
+              !event.currentTarget.ended
+            )
+              return;
+            const turn = playback.current;
+            if (!turn || !turn.active) return;
+            turn.active = false;
+            turn.index++;
+            if (turn.position) {
+              write(
+                position + ":" + voice + ":sentence",
+                turn.index < turn.sentences.length ? turn.index : 0,
+              );
+              write(position + ":" + voice, 0);
+            }
+            if (turn.index < turn.sentences.length) {
+              void playSentence(turn);
+              return;
+            }
+            if (!turn.final) return;
             if (lesson.phase === "explaining" || lesson.phase === "opening")
-              next();
+              if (c.busy || sending.current) pendingAdvance.current = true;
+              else next();
           }}
         />
         <div className="row">
