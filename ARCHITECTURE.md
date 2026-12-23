@@ -40,27 +40,45 @@ The database holds indexed sources and learning state. Originals, images and job
 
 ```mermaid
 flowchart LR
-    Browser[Streamlit] --> Queue
-    API[FastAPI] --> Queue
-    CLI[File import] --> Queue
-    Queue[Source copy and job state] --> Worker[One worker per library]
-    Worker --> Parser[Page, slide or minute]
-    Parser --> Visual[Selected images and cache]
-    Visual --> Topics[Optional topic extraction]
-    Topics --> Embed[CPU MiniLM]
-    Embed --> Disk[Compressed checkpoint]
-    Disk --> Parser
-    Disk --> Commit[Atomic database publication]
-    Commit --> Library[(SQLite or PostgreSQL)]
+    PDF[PDF file] --> Page[Read page text with PyMuPDF]
+    Page --> Render[Attach a page render when visual evidence is needed]
+    PPTX[PowerPoint deck] --> Slide[Read slide XML, notes and embedded images]
+    Audio[Local audio] --> Probe
+    Video[Local video] --> Probe
+    YT[YouTube URL] --> Download[Download one recording with yt-dlp]
+    Download --> Merge[Merge streams if needed and verify audio and video]
+    Merge --> Probe[Inspect tracks and duration with PyAV]
+    Probe -->|Audio track| Whisper[Decode 60 seconds at a time and transcribe speech]
+    Probe -->|Video track| Frames[Sample frames every 15 seconds and retain changed frames]
+    Whisper --> Window[Group transcript and available frame by time window]
+    Frames --> Window
+    Render --> Unit[Split into content units with source locations and asset IDs]
+    Slide --> Unit
+    Window --> Unit
+    Unit --> Enrich[Build search text with available visual readings and optional topic labels]
+    Enrich --> Embed[Embed nonempty search text with MiniLM]
+    Embed --> Checkpoint[Save batch checkpoint]
+    Checkpoint --> Publish[Publish completed document and vectors in one transaction]
 ```
 
 - **Job identity.** SHA-256 over source type and file bytes, or type and URL. Upload names remain separate. Files are staged in 1 MiB blocks. A job folder holds the original, status JSON and batch checkpoints. The worker and status updates use independent process locks. A running job left by a crashed worker is eligible for recovery after the OS releases its lock.
 - **States.** Queued → running → ready. Pause and resume operate at batch boundaries. Failed jobs retain a diagnostic and can be resumed. Checkpoints are compressed Pydantic records written to a temporary file and renamed atomically. The database is checked for the deterministic document ID when restarting after publication.
-- **PDF.** PyMuPDF reads one page at a time. Text is sorted and split into passages. Sparse text, sizable embedded images and drawing-heavy pages trigger bounded page renders. Ordinary text pages can be previewed from the original on demand.
-- **Slides.** The PPTX parser reads the OOXML ZIP relationships in presentation order. Text, table cells, notes, diagram text and chart data are extracted from XML. Supported embedded raster images are resized. It does not rasterize an entire slide.
-- **Recording.** A local file or a cached yt-dlp download is decoded in one-minute windows. FFmpeg creates mono 16 kHz samples. Faster Whisper runs CPU INT8 with voice activity detection. The start time of a segment determines its 15-second citation window. Frames sampled at the same interval are compared with a grayscale thumbnail of the last selected frame.
 - **Enrichment.** A content hash, model name and prompt version key image descriptions. Search text is built before metadata extraction and again before embedding. Nonessential enrichment failures preserve readable text with warnings. A malformed response after retry retains the asset with a warning for Enrich. Empty text is not embedded. An unavailable inference server on image-only content interrupts the job so it can be resumed. A later Enrich action updates one passage and vector per transaction with a completion flag.
 - **Publication.** Checkpoints stream into one database transaction. The document is flushed before assets and passages. Each passage is flushed before its linked local vector. The source and rendered images live outside the SQL transaction. Completed checkpoints are removed only after publication. Paused and failed imports retain their working data.
+
+### What each parser preserves
+
+| Input | Extraction | How a student gets back to the source |
+| --- | --- | --- |
+| PDF | PyMuPDF reads sorted text one page at a time. Sparse text, large images or drawing-heavy pages can trigger a page render for visual interpretation. | Each passage retains its PDF page number. Several passages can point to the same page. |
+| PPTX | The parser follows the deck's OOXML relationships in slide order. It extracts text, tables, notes and available chart or diagram text, and keeps supported embedded raster images. The extracted assets represent parts of the slide rather than a full slide rendering. | Each passage retains its slide number and links to its extracted assets. |
+| Local video | FFmpeg decodes available audio to mono 16 kHz. Faster Whisper transcribes speech with voice activity detection. The parser also samples frames, compares grayscale thumbnails and retains a frame when the scene changes enough. | Transcript and retained frames share a start and end time. A sentence spanning two windows is assigned according to its Whisper segment start. |
+| Local audio | The same recording parser detects an audio track and runs the transcription branch. A minute of audio produces up to four 15-second windows. Silent windows with no text or assets yield no content unit. | The answer cites a time range in the recording. Audio uses the same internal source type as video. |
+| YouTube video | yt-dlp downloads one video, preferring a format up to 720p when available. FFmpeg can merge separate tracks. The downloader checks that both tracks exist before passing the local file to the recording parser. The transcript comes from the downloaded audio. | The downloaded lecture uses the same timestamp retrieval and frame evidence as a local video. |
+
+The shared batch builder splits extracted text into pieces of at most 900 characters and retains a unit for a visual asset even when its source has no text. Each unit carries its document ID, location and linked asset IDs. A 15-second window is a **citation location**. The study layer can group evidence from several windows into one concept on the map.
+
+See the parser implementations for [PDF](ingestion/pdf/parser.py), [PPTX](ingestion/pptx/parser.py), [recordings and YouTube](ingestion/video/parser.py), [shared content units](ingestion/common/batches.py).
 
 ## Retrieval and tutoring
 
@@ -81,6 +99,10 @@ flowchart TD
     Citation --> Verify[Support and coverage check]
     Verify --> Answer[Verified statements or abstention]
 ```
+
+For a question such as *What does the diagram on slide 7 show?*, the retriever queries the slide column directly. Selecting a document narrows that lookup to one deck. For *What did the lecturer explain at 12:30?*, it selects units whose time range contains second 750. An explicit location with no matches returns no candidates for that lookup.
+
+For *Why does tokenization affect sequence length?*, there is no explicit location. Dense search ranks passages by meaning, and sparse search finds matching words. Reciprocal rank fusion combines those rankings before optional reranking. A comparison question can run two searches and interleave their results so both sides contribute evidence. The selected units carry the page, slide or timestamp forward into the answer.
 
 Both search paths accept a document filter. Comparison plans interleave independent results. The planner is rule-based and limits retrieval to two searches. The default evidence budget is four passages of up to 900 characters. This is a character heuristic, not a token guarantee. The visual route reopens a selected image and asks a question-specific observation before generation. The original source preview remains available in the interface.
 
