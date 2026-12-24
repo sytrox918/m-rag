@@ -98,16 +98,21 @@ class OllamaService:
                 self.active = False
                 self.gate.notify_all()
 
-    def generate(self, prompt: str, schema: type[BaseModel], *, image=None, background=False):
+    def generate(self, prompt: str, schema: type[BaseModel], *, image=None, background=False,
+                 seed: int | None = 42, temperature: float | None = None, num_predict: int | None = None):
         spec = schema.model_json_schema()
         message = {"role": "user", "content": prompt + "\nReturn concise JSON immediately. Schema: "
                    + json.dumps(spec, separators=(",", ":"))}
         if image:
             message["images"] = [encode_image(image)]
+        options = {"num_ctx": settings.OLLAMA_CONTEXT,
+                   "temperature": 0.6 if temperature is None else temperature,
+                   "num_predict": 768 if num_predict is None else num_predict}
+        if seed is not None:
+            options["seed"] = seed
         payload = {"model": settings.OLLAMA_MODEL, "format": spec, "messages": [message],
                    "stream": False, "think": False, "keep_alive": "10m",
-                   "options": {"num_ctx": settings.OLLAMA_CONTEXT, "temperature": 0.6,
-                               "num_predict": 768, "seed": 42}}
+                   "options": options}
         # The installed Qwen3-VL thinking renderer can consume the entire budget
         # despite think=False. Prefill an empty thinking block for both modalities.
         if settings.OLLAMA_MODEL.startswith("qwen3-vl:"):
@@ -119,7 +124,7 @@ class OllamaService:
             payload.pop("think")
             payload.update(raw=True, prompt="<|im_start|>user\n" + content +
                            "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
-            payload["options"]["temperature"] = 0.2
+            payload["options"]["temperature"] = 0.2 if temperature is None else temperature
         for attempt in range(2):
             result = {}
             try:
@@ -136,7 +141,9 @@ class OllamaService:
                 if attempt:
                     reason = "token limit" if isinstance(result, dict) and result.get("done_reason") == "length" else "invalid JSON"
                     raise InvalidOutput(f"Ollama returned no usable answer after retry ({reason})") from exc
-                payload["options"].update(num_predict=1200, seed=17)
+                payload["options"]["num_predict"] = max(1200, (num_predict or 768) + 400)
+                if seed is not None:
+                    payload["options"]["seed"] = 17
                 if image and payload.get("raw"):
                     payload["prompt"] = payload["prompt"].replace(
                         "[img-0]\n", "[img-0]\nLimit the description to 60 words. Summarize dense text.\n")

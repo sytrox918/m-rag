@@ -1,4 +1,5 @@
 import pymupdf
+from ingestion.pdf.figures import figure_batches
 from ingestion.common.batches import asset_path, batch
 
 
@@ -22,6 +23,10 @@ class PDFParser:
                     page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False).save(
                         str(target), jpg_quality=86)
                     paths.append(target)
-                yield index + 1, len(doc), batch(doc_id, name, "pdf", text, paths, page=index + 1)
+                parsed = batch(doc_id, name, "pdf", text, paths, page=index + 1)
+                for figure in figure_batches(page, doc_id, name):
+                    parsed.units.extend(figure.units)
+                    parsed.assets.extend(figure.assets)
+                yield index + 1, len(doc), parsed
                 if index % 20 == 19:
                     pymupdf.TOOLS.store_shrink(50)

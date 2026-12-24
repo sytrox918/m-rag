@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import React, { useEffect, useState, useRef } from "react";
 import Markdown from "react-markdown";
 import math from "remark-math";
@@ -143,20 +143,39 @@ export async function api(id, path, body?: any, signal?: AbortSignal) {
         : "Check the inputs and try again. " + res.status,
     );
   }
-  if (path === "owlery/act") return res;
+  if (path === "owlery/act" || path === "ask/stream") return res;
   return res.json();
 }
-export async function stream(
-  id,
-  body,
-  show,
-  signal,
-  narration?: (text: string) => void,
-) {
-  const res = await api(id, "owlery/act", body, signal);
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "",
-    txt = "";
+export async function deleteSource(c, docId: string, label?: string) {
+  if (
+    !confirm(
+      `Delete "${sourceTitle(label || docId)}" from this study session? This removes its indexed passages and notes.`,
+    )
+  )
+    return false;
+  const res = await fetch("/api/owlery/source/" + encodeURIComponent(docId), {
+    method: "DELETE",
+    headers: { "X-Study-Session": c.id },
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw Error(
+      typeof e.detail === "string"
+        ? e.detail
+        : "Could not delete this material. " + res.status,
+    );
+  }
+  localStorage.removeItem("owl:" + c.id + ":chat:" + docId);
+  if (c.ref?.document_id === docId) {
+    const next = c.d?.refs?.find((r) => r.document_id !== docId);
+    c.P(next?.unit_id || "");
+  }
+  await c.refresh();
+  return true;
+}
+async function readSSE(res: Response, onEvent: (event: any) => any) {
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
   while (true) {
     const { done, value } = await reader.read();
     if (done) throw Error("Connection interrupted. Reopen to resume.");
@@ -168,13 +187,48 @@ export async function stream(
       const event = JSON.parse(line.slice(5));
       if (event.error) throw Error(event.error);
       if ("result" in event) return event.result;
-      if (event.narration) narration?.(event.narration);
-      if (event.token) {
-        txt += event.token;
-        show(txt.replaceAll("\\n", " "));
-      }
+      onEvent(event);
     }
   }
+}
+export async function stream(
+  id,
+  body,
+  show,
+  signal,
+  narration?: (text: string) => void,
+) {
+  const res = await api(id, "owlery/act", body, signal);
+  let txt = "";
+  return readSSE(res, (event) => {
+    if (event.narration) narration?.(event.narration);
+    if (event.token) {
+      txt += event.token;
+      show(txt.replaceAll("\\n", " "));
+    }
+  });
+}
+export async function askStream(
+  id,
+  body,
+  onStage?: (stage: string) => void,
+  onToken?: (text: string) => void,
+  signal?: AbortSignal,
+) {
+  const res = await api(id, "ask/stream", body, signal);
+  let txt = "";
+  return readSSE(res, (event) => {
+    if (event.stage) onStage?.(event.stage);
+    if (event.token) {
+      txt += event.token;
+      onToken?.(
+        txt
+          .replace(/\\n/g, "\n")
+          .replace(/\\"/g, '"')
+          .replace(/\\\\/g, "\\"),
+      );
+    }
+  });
 }
 export function Voice({ id, set, error }) {
   const rec = useRef<MediaRecorder | null>(null);

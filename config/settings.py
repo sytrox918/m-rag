@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     RERANKER_MODEL: str = "BAAI/bge-reranker-base"
     LOCAL_FILES_ONLY: bool = True
     RERANK_MIN_AVAILABLE_MB: int = 1500
-    WHISPER_MODEL: str = "tiny"
+    WHISPER_MODEL: str = "base"
     ASSETS_DIR: str = "assets"
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

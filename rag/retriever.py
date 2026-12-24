@@ -65,7 +65,7 @@ class HybridRetriever(BaseRetriever):
                                                unit.visual_description) if x)[:900]
             metadata = {key: getattr(unit, key) for key in (
                 "source_type", "document_name", "document_id", "page", "slide", "start_time",
-                "end_time", "asset_ids", "topics", "concepts", "prerequisites")}
+                "end_time", "bbox", "asset_ids", "topics", "concepts", "prerequisites")}
             metadata.update(evidence_id=f"evidence_{rank}", content_unit_id=unit.id,
                             score=score, page_content=evidence)
             docs.append(Document(page_content=evidence, metadata=metadata))

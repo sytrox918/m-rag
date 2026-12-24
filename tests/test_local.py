@@ -211,3 +211,85 @@ class LocalTests(unittest.TestCase):
         with self.db() as db:
             self.assertEqual(db.query(ContentUnitModel).count(), 2)
             self.assertEqual(db.query(AssetModel).count(), 1)
+
+    def test_beyond_sources_fallback_explains_when_grounding_insufficient(self):
+        from rag.schemas import FreeformAnswer
+        doc = Document(page_content="Agents reflect on feedback.", metadata={
+            "evidence_id": "evidence_1", "source_type": "video", "start_time": 2130})
+        draft = Answer(claims=[])
+        extra = FreeformAnswer(text="Reflexion pairs an Actor, Evaluator, and Self-Reflection memory.")
+        with patch("rag.chain.HybridRetriever.invoke", return_value=[doc]), patch.object(
+            ollama, "generate", side_effect=[draft, extra]
+        ):
+            response = RAGChain().process("How does Reflexion work?", beyond_sources=True)
+        self.assertEqual(response["grounding"], "INSUFFICIENT")
+        self.assertEqual(response["claims"], [])
+        self.assertIn("Actor, Evaluator", response["beyond_answer"])
+        self.assertEqual(response["answer"], response["beyond_answer"])
+
+    def test_vtt_parser_prefers_subtitles_over_whisper(self):
+        import tempfile
+        from types import SimpleNamespace
+        from ingestion.video.parser import VideoParser, _parse_vtt
+        with tempfile.TemporaryDirectory() as folder:
+            vtt = Path(folder) / "recording.en.vtt"
+            vtt.write_text(
+                "WEBVTT\n\n"
+                "00:00:02.000 --> 00:00:05.000\n"
+                "Reflexion<00:00:03.000><c> agents</c> self-reflect.\n\n"
+                "00:00:05.000 --> 00:00:08.000\n"
+                "Reflexion agents self-reflect.\n"
+                "They store verbal feedback.\n",
+                encoding="utf8",
+            )
+            cues = _parse_vtt(vtt)
+            self.assertEqual(cues, [(2, "Reflexion agents self-reflect."), (5, "They store verbal feedback.")])
+            video_path = Path(folder) / "recording.mp4"
+            video_path.write_bytes(b"stub")
+            container = SimpleNamespace(
+                streams=SimpleNamespace(audio=[object()], video=[]),
+                duration=30 * 1_000_000,
+            )
+            with patch("ingestion.video.parser.av.open") as opened, \
+                 patch("ingestion.video.parser.av.time_base", 1_000_000), \
+                 patch("faster_whisper.WhisperModel", side_effect=AssertionError("Whisper should not run")):
+                opened.return_value.__enter__.return_value = container
+                _, _, parsed = next(VideoParser().batches(video_path, "vid", "Lecture"))
+            self.assertIn("Reflexion agents self-reflect.", parsed.units[0].text)
+            self.assertIn("They store verbal feedback.", parsed.units[0].text)
+
+    def test_ask_stream_emits_stages_tokens_and_result(self):
+        import json
+        from fastapi.testclient import TestClient
+        from api.main import app
+
+        def fake_answer(question, chat_history=None, document_id=None, beyond_sources=False,
+                        on_stage=None, on_token=None):
+            if on_stage:
+                on_stage("Searching sources…")
+            if on_token:
+                on_token("Hello ")
+                on_token("world")
+            return {
+                "answer": "Hello world",
+                "beyond_answer": "Hello world",
+                "claims": [],
+                "grounding": "INSUFFICIENT",
+                "evidence": [],
+                "evidence_docs": ["drop-me"],
+            }
+
+        with patch("services.answer_service.answer_service.answer_question", side_effect=fake_answer), \
+             TestClient(app) as client:
+            res = client.post("/api/ask/stream", json={"question": "How?", "beyond_sources": True})
+        self.assertEqual(res.status_code, 200)
+        events = [
+            json.loads(line.removeprefix("data: "))
+            for line in res.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        self.assertIn({"stage": "Searching sources…"}, events)
+        self.assertIn({"token": "Hello "}, events)
+        result_event = next(e["result"] for e in events if "result" in e)
+        self.assertEqual(result_event["answer"], "Hello world")
+        self.assertNotIn("evidence_docs", result_event)

@@ -1,8 +1,13 @@
+import asyncio
 from contextlib import asynccontextmanager
+from contextvars import copy_context
+import json
+import queue
+import threading
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -129,18 +134,59 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=600)
     chat_history: list[Message] = Field(default_factory=list)
     document_id: str | None = None
+    beyond_sources: bool = False
 
 
 @app.post("/api/ask")
 def ask_question(request: AskRequest):
     from services.answer_service import answer_service
     try:
-        result = answer_service.answer_question(request.question,
-            [m.model_dump() for m in request.chat_history], request.document_id)
+        result = answer_service.answer_question(
+            request.question,
+            [m.model_dump() for m in request.chat_history],
+            request.document_id,
+            beyond_sources=request.beyond_sources,
+        )
         result.pop("evidence_docs", None)
         return result
     except InferenceError as exc:
         raise HTTPException(503, str(exc))
+
+
+@app.post("/api/ask/stream")
+async def ask_question_stream(request: AskRequest):
+    from services.answer_service import answer_service
+    messages = queue.Queue()
+
+    def work():
+        try:
+            result = answer_service.answer_question(
+                request.question,
+                [m.model_dump() for m in request.chat_history],
+                request.document_id,
+                beyond_sources=request.beyond_sources,
+                on_stage=lambda stage: messages.put({"stage": stage}),
+                on_token=lambda token: messages.put({"token": token}),
+            )
+            result.pop("evidence_docs", None)
+            messages.put({"result": result})
+        except Exception as exc:
+            messages.put({"error": str(exc) or "Unable to answer right now."})
+
+    threading.Thread(target=copy_context().run, args=(work,), daemon=True).start()
+
+    async def event_stream():
+        while True:
+            try:
+                event = await asyncio.to_thread(messages.get, True, 10)
+            except queue.Empty:
+                yield ": waiting\n\n"
+                continue
+            yield "data: " + json.dumps(event) + "\n\n"
+            if "result" in event or "error" in event:
+                break
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/graph/{concept}")

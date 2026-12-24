@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   Modal,
   api,
+  deleteSource,
   place,
   clip,
   sourceTitle,
@@ -25,6 +26,7 @@ import {
   Mic,
   Plus,
   Minus,
+  Trash2,
 } from "lucide-react";
 
 function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
@@ -178,15 +180,17 @@ function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
         }
         write(c.id + ":timestamp", v.currentTime);
         write(c.id + ":media", { uid: r.unit_id, at: v.currentTime });
+        window.dispatchEvent(new Event("owlery:media"));
       }}
     />
   );
 }
 function Tutor({ c, r }) {
   const [thread, H] = useSaved(c.id + ":chat:" + r.document_id, []);
-  async function ask(text, op = "chat") {
-    const seconds = read(c.id + ":timestamp", r.start_seconds);
-    const now = r.source_page
+  const currentRef = () => {
+    const media = read(c.id + ":media", null);
+    const seconds = media?.uid === r.unit_id ? media.at : r.start_seconds;
+    return r.source_page
       ? r
       : c.d.refs.find(
           (x) =>
@@ -194,29 +198,58 @@ function Tutor({ c, r }) {
             x.start_seconds <= seconds &&
             x.end_seconds > seconds,
         ) || r;
+  };
+  const [askingAt, setAskingAt] = useState(() => place(currentRef()));
+  useEffect(() => {
+    const sync = () => {
+      const next = place(currentRef());
+      setAskingAt((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    window.addEventListener("owlery:media", sync);
+    return () => window.removeEventListener("owlery:media", sync);
+  }, [c.id, r.unit_id, r.document_id, r.source_page, r.start_seconds]);
+  async function ask(text, op = "chat") {
+    const now = currentRef();
     return c.act(
       {
         op,
         text,
         uid: now.unit_id,
+        history: thread
+          .slice(-4)
+          .map((x) => ({ question: x.text, answer: x.answer, label: x.label })),
         context: [
           place(now),
           c.profile,
           read(c.id + ":highlight", ""),
-          thread.slice(-2),
           c.d.activity?.last_answer,
         ],
       },
       (v) =>
-        H([
-          ...thread,
-          { text, answer: v.text, uid: now.unit_id, label: place(now) },
-        ]),
+        H(
+          [
+            ...thread,
+            { text, answer: v.text, uid: now.unit_id, label: place(now) },
+          ].slice(-40),
+        ),
     );
   }
   return (
     <aside className="paper stack">
-      <h2>AI Tutor</h2>
+      <div className="spread">
+        <h2>AI Tutor</h2>
+        {thread.length > 0 && (
+          <button
+            onClick={() => {
+              if (confirm("Clear this tutor conversation on this device?"))
+                H([]);
+            }}
+          >
+            Clear chat
+          </button>
+        )}
+      </div>
       <Mentor c={c} />
       <div className="row">
         {[
@@ -239,6 +272,7 @@ function Tutor({ c, r }) {
           </article>
         ))}
       </div>
+      <small>Asking about {askingAt}</small>
       <Entry c={c} label="Ask your tutor…" submit={ask} />
       <Diary key={r.unit_id} c={c} r={r} />
     </aside>
@@ -1290,22 +1324,56 @@ export default function Desk({ c, teacher }) {
               + Add source
             </button>
             {docs.map((r) => (
-              <button
-                aria-pressed={c.ref?.document_id === r.document_id}
-                key={r.unit_id}
-                onClick={() => {
-                  c.P(r.unit_id);
-                  D(false);
-                }}
-              >
-                {r.source_name}
-              </button>
+              <div className="row" key={r.unit_id}>
+                <button
+                  style={{ flex: 1, textAlign: "left" }}
+                  aria-pressed={c.ref?.document_id === r.document_id}
+                  onClick={() => {
+                    c.P(r.unit_id);
+                    D(false);
+                  }}
+                >
+                  {r.source_name}
+                </button>
+                <button
+                  aria-label={"Delete " + r.source_name}
+                  title="Delete material"
+                  onClick={async () => {
+                    try {
+                      await deleteSource(c, r.document_id, r.source_name);
+                    } catch (e) {
+                      c.error(String(e));
+                    }
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              </div>
             ))}
             {c.jobs
               .filter((j) => j.status !== "ready")
               .map((j) => (
-                <div key={j.id}>
-                  {j.name} · {j.stage}
+                <div key={j.id} className="stack">
+                  <div className="row">
+                    <span style={{ flex: 1 }}>
+                      {j.name} · {j.stage}
+                    </span>
+                    {j.status !== "running" && (
+                      <button
+                        aria-label={"Delete " + j.name}
+                        title="Delete import"
+                        onClick={async () => {
+                          try {
+                            await deleteSource(c, j.id, j.name);
+                          } catch (e) {
+                            c.error(String(e));
+                          }
+                        }}
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
+                  </div>
                   <progress max={j.total || 1} value={j.completed} />
                   {j.error && (
                     <button

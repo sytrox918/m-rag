@@ -1,36 +1,53 @@
-﻿"use client";
+"use client";
 import { useState, useRef, useEffect } from "react";
-import { api, Rich, place, useSaved, sourceTitle } from "./core";
-import { BookOpen, Send, ScrollText } from "lucide-react";
+import { askStream, deleteSource, Rich, place, useSaved, sourceTitle } from "./core";
+import { BookOpen, Send, ScrollText, Trash2 } from "lucide-react";
 
 export default function LibraryChat({ c }) {
   const [messages, save] = useSaved(c.id + ":library-chat", []);
+  const [beyondSources, setBeyondSources] = useSaved(
+    c.id + ":beyond-sources",
+    true,
+  );
+  const [selectedDoc, setSelectedDoc] = useSaved(c.id + ":chat-doc", "");
   const [question, set] = useState(""),
     [pending, wait] = useState(""),
+    [stage, setStage] = useState(""),
+    [liveText, setLiveText] = useState(""),
     [problem, error] = useState("");
   const log = useRef<HTMLDivElement>(null);
   const refs = new Map<string, any>(c.d.refs.map((r) => [r.unit_id, r]));
   const docs = Array.from(
     new Map<string, string>(
       c.d.refs.map((r) => [r.document_id, r.source_name]),
-    ).values(),
-  );
+    ).entries(),
+  ).map(([id, name]) => ({ id, name }));
+  const activeDoc = docs.some((d) => d.id === selectedDoc) ? selectedDoc : "";
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, pending]);
+  }, [messages, pending, liveText]);
   async function ask(e) {
     e.preventDefault();
     const query = question.trim();
     if (!query || pending) return;
     error("");
     wait(query);
+    setStage("Searching sources…");
+    setLiveText("");
     try {
-      const result = await api(c.id, "ask", {
-        question: query,
-        chat_history: messages
-          .slice(-4)
-          .map(({ role, content }) => ({ role, content })),
-      });
+      const result = await askStream(
+        c.id,
+        {
+          question: query,
+          document_id: activeDoc || null,
+          beyond_sources: beyondSources,
+          chat_history: messages
+            .slice(-4)
+            .map(({ role, content }) => ({ role, content })),
+        },
+        setStage,
+        setLiveText,
+      );
       const claims = result.claims.map((claim) => ({
         text: claim.text,
         refs: claim.evidence_ids
@@ -48,6 +65,7 @@ export default function LibraryChat({ c }) {
           {
             role: "assistant",
             content: result.answer,
+            beyond_answer: result.beyond_answer || "",
             claims,
             grounding: result.grounding,
           },
@@ -58,29 +76,77 @@ export default function LibraryChat({ c }) {
       error(String(e));
     } finally {
       wait("");
+      setStage("");
+      setLiveText("");
     }
   }
   return (
     <section className="paper stack library-chat">
       <div className="spread">
         <h1>Library chat</h1>
-        {messages.length > 0 && (
-          <button
-            disabled={!!pending}
-            onClick={() => {
-              if (confirm("Clear this conversation on this device?")) save([]);
-            }}
+        <div className="row">
+          {docs.length > 1 && (
+            <select
+              aria-label="Filter by source"
+              value={activeDoc}
+              disabled={!!pending}
+              onChange={(e) => setSelectedDoc(e.target.value)}
+            >
+              <option value="">All materials ({docs.length})</option>
+              {docs.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {sourceTitle(d.name)}
+                </option>
+              ))}
+            </select>
+          )}
+          <label
+            className="row"
+            title="Allow general explanations when the sources skip details or diagrams"
           >
-            Clear chat
-          </button>
-        )}
+            <input
+              type="checkbox"
+              checked={beyondSources}
+              disabled={!!pending}
+              onChange={(e) => setBeyondSources(e.target.checked)}
+            />
+            Explain beyond sources
+          </label>
+          {messages.length > 0 && (
+            <button
+              disabled={!!pending}
+              onClick={() => {
+                if (confirm("Clear this conversation on this device?")) save([]);
+              }}
+            >
+              Clear chat
+            </button>
+          )}
+        </div>
       </div>
       <details>
         <summary>
           All materials in {c.names[c.id]} · {docs.length} sources
         </summary>
-        {docs.map((name, i) => (
-          <p key={i}>{sourceTitle(name)}</p>
+        {docs.map((d) => (
+          <div className="row" key={d.id}>
+            <span style={{ flex: 1 }}>{sourceTitle(d.name)}</span>
+            <button
+              disabled={!!pending}
+              aria-label={"Delete " + sourceTitle(d.name)}
+              title="Delete material"
+              onClick={async () => {
+                try {
+                  if (await deleteSource(c, d.id, d.name) && activeDoc === d.id)
+                    setSelectedDoc("");
+                } catch (ex) {
+                  error(String(ex));
+                }
+              }}
+            >
+              <Trash2 />
+            </button>
+          </div>
         ))}
       </details>
       <div className="chat-log" ref={log} role="log">
@@ -118,10 +184,21 @@ export default function LibraryChat({ c }) {
                     })}
                   </div>
                 ))}
-                {m.grounding === "PARTIAL" && (
+                {m.beyond_answer && (
+                  <div>
+                    <small>Beyond the sources</small>
+                    <Rich>{m.beyond_answer}</Rich>
+                  </div>
+                )}
+                {m.grounding === "PARTIAL" && !m.beyond_answer && (
                   <small>The sources only answer part of this question.</small>
                 )}
               </>
+            ) : m.beyond_answer ? (
+              <div>
+                <small>Beyond the sources</small>
+                <Rich>{m.beyond_answer}</Rich>
+              </div>
             ) : (
               <p>{m.content}</p>
             )}
@@ -130,7 +207,14 @@ export default function LibraryChat({ c }) {
         {pending && (
           <>
             <article className="user">{pending}</article>
-            <p role="status">Checking the sources…</p>
+            {liveText ? (
+              <article className="assistant">
+                <small>{stage || "Explaining beyond sources…"}</small>
+                <Rich>{liveText}</Rich>
+              </article>
+            ) : (
+              <p role="status">{stage || "Checking the sources…"}</p>
+            )}
           </>
         )}
       </div>

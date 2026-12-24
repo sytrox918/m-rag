@@ -9,7 +9,37 @@ from services.vlm_service import vlm_service
 from storage.postgres import SessionLocal, ContentUnitModel as Unit, AssetModel, LocalEmbedding
 
 
+def index_missing_figures(doc_id, progress):
+    from ingestion.pdf.figures import figure_batches
+    from services.previews import original
+    from services.ingestion_service import ingestion_service
+    from storage.postgres import DocumentModel
+    from storage.vector_store import vector_store
+    import pymupdf
+
+    with SessionLocal() as db:
+        document = db.get(DocumentModel, doc_id)
+        if not document or document.source_type != "pdf":
+            return
+        name = document.name
+    source = original(doc_id)
+    if source:
+        with pymupdf.open(source) as pdf:
+            for page in pdf:
+                progress(stage="Indexing PDF figures", total=len(pdf), completed=page.number)
+                for figure in figure_batches(page, doc_id, name):
+                    key = figure.units[0].id
+                    with SessionLocal() as db:
+                        if db.get(Unit, key):
+                            continue
+                    ingestion_service.enrich(figure, False)
+                    with SessionLocal.begin() as db:
+                        if not db.get(Unit, key):
+                            vector_store.append_batch(db, doc_id, figure)
+
+
 def enhance(doc_id, progress):
+    index_missing_figures(doc_id, progress)
     with SessionLocal() as db:
         total = db.scalar(select(func.count()).select_from(Unit).where(Unit.document_id == doc_id))
     last_id = ""

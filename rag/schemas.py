@@ -18,3 +18,7 @@ class Answer(BaseModel):
 class Verification(BaseModel):
     coverage: Literal["FULL", "PARTIAL", "INSUFFICIENT"]
     supported: list[int]
+
+
+class FreeformAnswer(BaseModel):
+    text: str = Field(min_length=1)

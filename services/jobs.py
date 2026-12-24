@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -125,6 +126,19 @@ class Jobs:
             else:
                 raise ValueError("Action unavailable for this job")
             return self._write(job)
+
+    def delete(self, key):
+        if len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
+            return
+        with self.lock:
+            folder = self.root / key
+            status = folder / "status.json"
+            if status.exists():
+                job = json.loads(status.read_text(encoding="utf8"))
+                if job.get("status") == "running":
+                    raise ValueError("Pause this import before deleting it.")
+            if folder.exists():
+                shutil.rmtree(folder, ignore_errors=True)
 
     def loop(self):
         while True:

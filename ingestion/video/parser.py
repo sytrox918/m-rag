@@ -1,6 +1,8 @@
 """Bound decoding and transcription to one minute even for long recordings."""
+from html import unescape
 import io
 import math
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +15,54 @@ from config.settings import settings
 from ingestion.common.batches import asset_path, batch
 from ingestion.common.content_units import ParsedDocument
 
+VTT_SPAN = re.compile(
+    r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,]\d+\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,]\d+"
+)
+
+
+def _vtt_seconds(hours, minutes, seconds):
+    return int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds)
+
+
+def _parse_vtt(path):
+    cues = []
+    seen = []
+    start = None
+    lines = []
+    for raw in Path(path).read_text(encoding="utf8", errors="replace").splitlines():
+        line = raw.strip()
+        match = VTT_SPAN.match(line)
+        if match:
+            if start is not None and lines:
+                cues.append((start, " ".join(lines)))
+            start = _vtt_seconds(match[1], match[2], match[3])
+            lines = []
+            continue
+        if start is None:
+            continue
+        if not line:
+            if lines:
+                cues.append((start, " ".join(lines)))
+            start = None
+            lines = []
+            continue
+        cleaned = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", "", line))).strip()
+        if cleaned and cleaned not in seen[-4:]:
+            seen.append(cleaned)
+            lines.append(cleaned)
+    if start is not None and lines:
+        cues.append((start, " ".join(lines)))
+    return cues
+
+
+def _find_vtt_cues(video_path):
+    src = Path(video_path)
+    for candidate in sorted(src.parent.glob(f"{src.stem}*.vtt")):
+        cues = _parse_vtt(candidate)
+        if cues:
+            return cues
+    return []
+
 
 def download(url, folder):
     import yt_dlp
@@ -20,6 +70,8 @@ def download(url, folder):
     # merge them and use the final path after all postprocessing.
     options = {"format": "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
                "noplaylist": True, "noprogress": True, "color": "never",
+               "writesubtitles": True, "writeautomaticsub": True,
+               "subtitleslangs": ["en", "en.*"], "subtitlesformat": "vtt",
                "outtmpl": str(Path(folder).resolve() / "recording.%(ext)s"),
                "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe()}
     if node := shutil.which("node"):
@@ -48,13 +100,18 @@ class VideoParser:
                 raise ValueError("Could not read the recording duration.")
             duration = container.duration / av.time_base
         total = math.ceil(duration / 60)
+        cues = _find_vtt_cues(path)
         model = None
         previous = None
         for index in range(start, total):
             begin = index * 60
             end = min(duration, begin + 60)
             snippets = [[] for _ in range(4)]
-            if audio:
+            if cues:
+                for cue_start, text in cues:
+                    if begin <= cue_start < end:
+                        snippets[min(3, int((cue_start - begin) // 15))].append(text)
+            elif audio:
                 data = decode(path, begin, "-t", "60", "-vn", "-ar", "16000", "-ac", "1", "-f", "f32le")
                 samples = np.frombuffer(data, dtype=np.float32)
                 if samples.size and np.max(np.abs(samples)) > .0001:

@@ -70,11 +70,13 @@ flowchart LR
 
 | Input | Extraction | How a student gets back to the source |
 | --- | --- | --- |
-| PDF | PyMuPDF reads sorted text one page at a time. Sparse text, large images or drawing-heavy pages can trigger a page render for visual interpretation. | Each passage retains its PDF page number. Several passages can point to the same page. |
+| PDF | PyMuPDF reads sorted text one page at a time. Sparse text, large images or drawing-heavy pages can trigger a page render for visual interpretation. | Each passage retains its PDF page number. Detected figures have separate searchable units with a page, crop bounds and nearby caption when available. |
 | PPTX | The parser follows the deck's OOXML relationships in slide order. It extracts text, tables, notes and available chart or diagram text, and keeps supported embedded raster images. The extracted assets represent parts of the slide rather than a full slide rendering. | Each passage retains its slide number and links to its extracted assets. |
 | Local video | FFmpeg decodes available audio to mono 16 kHz. Faster Whisper transcribes speech with voice activity detection. The parser also samples frames, compares grayscale thumbnails and retains a frame when the scene changes enough. | Transcript and retained frames share a start and end time. A sentence spanning two windows is assigned according to its Whisper segment start. |
 | Local audio | The same recording parser detects an audio track and runs the transcription branch. A minute of audio produces up to four 15-second windows. Silent windows with no text or assets yield no content unit. | The answer cites a time range in the recording. Audio uses the same internal source type as video. |
 | YouTube video | yt-dlp downloads one video, preferring a format up to 720p when available. FFmpeg can merge separate tracks. The downloader checks that both tracks exist before passing the local file to the recording parser. The transcript comes from the downloaded audio. | The downloaded lecture uses the same timestamp retrieval and frame evidence as a local video. |
+
+PDF figure detection uses embedded-image bounds, clusters of vector paths and caption blocks. Each page contributes up to eight padded regions. Enrich scans retained original PDFs for missing figure units. For a visual question, the answer pipeline can render the retrieved page directly from the original, then inspect closer views when the model reports that the requested detail is unknown. Pages without candidate regions use overlapping tiles. Rendered views are cached in the workspace assets directory.
 
 The shared batch builder splits extracted text into pieces of at most 900 characters and retains a unit for a visual asset even when its source has no text. Each unit carries its document ID, location and linked asset IDs. A 15-second window is a **citation location**. The study layer can group evidence from several windows into one concept on the map.
 
