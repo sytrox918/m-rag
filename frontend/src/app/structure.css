@@ -1,4 +1,4 @@
-﻿.mast.wood {
+.mast.wood {
   display: grid;
   grid-template-columns: auto minmax(90px, 1fr) auto minmax(160px, 1fr);
   gap: 20px;
@@ -254,6 +254,47 @@ main:has(.cartography) .atlas-sheet {
 .reader-layout > aside {
   max-height: calc(100dvh - 185px);
   overflow: auto;
+}
+.fs-stage.is-fs {
+  background: var(--paper, #f7f2e8);
+  color: var(--ink, #1c2824);
+  padding: 16px 22px;
+  overflow: auto;
+  height: 100dvh;
+  width: 100vw;
+}
+.fs-stage.is-fs .reader-layout,
+.fs-stage.is-fs .teacher {
+  max-width: none;
+  margin: 0;
+}
+.fs-stage.is-fs .reader-layout > aside,
+.fs-stage.is-fs .fs-tutor,
+.fullscreen .fs-tutor {
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  position: sticky;
+  top: 16px;
+}
+.teacher.with-tutor {
+  grid-template-columns: minmax(0, 1fr) min(400px, 34%);
+}
+.teacher.with-tutor > aside:not(.fs-tutor) {
+  display: none;
+}
+.fs-tutor-toggle {
+  position: fixed;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 60;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  box-shadow: 0 4px 16px #0000002e;
 }
 @media (max-width: 1200px) {
   .mast.wood {

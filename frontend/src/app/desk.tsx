@@ -27,7 +27,51 @@ import {
   Plus,
   Minus,
   Trash2,
+  Maximize2,
+  Minimize2,
+  PanelRightOpen,
+  PanelRightClose,
 } from "lucide-react";
+
+function useFullscreen(ref: React.RefObject<HTMLDivElement | null>) {
+  const [isFs, setIsFs] = useState(false);
+  useEffect(() => {
+    const sync = () =>
+      setIsFs(Boolean(ref.current && document.fullscreenElement === ref.current));
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [ref]);
+  const toggleFs = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void ref.current?.requestFullscreen?.().catch(() => {});
+    }
+  };
+  return [isFs, toggleFs] as const;
+}
+
+function SidebarToggle({
+  open,
+  onClick,
+}: {
+  open: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="fs-tutor-toggle"
+      aria-label={open ? "Hide AI Tutor sidebar" : "Open AI Tutor sidebar"}
+      aria-expanded={open}
+      title={open ? "Hide AI Tutor" : "Open AI Tutor"}
+      onClick={onClick}
+    >
+      {open ? <PanelRightClose /> : <PanelRightOpen />}
+    </button>
+  );
+}
 
 function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -185,7 +229,7 @@ function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
     />
   );
 }
-function Tutor({ c, r }) {
+function Tutor({ c, r, className = "" }) {
   const [thread, H] = useSaved(c.id + ":chat:" + r.document_id, []);
   const currentRef = () => {
     const media = read(c.id + ":media", null);
@@ -236,7 +280,7 @@ function Tutor({ c, r }) {
     );
   }
   return (
-    <aside className="paper stack">
+    <aside className={"paper stack " + className}>
       <div className="spread">
         <h2>AI Tutor</h2>
         {thread.length > 0 && (
@@ -278,7 +322,7 @@ function Tutor({ c, r }) {
     </aside>
   );
 }
-function Reading({ c, r, openSources, toggleTutor, tutor }) {
+function Reading({ c, r, openSources, toggleTutor, tutor, isFs, toggleFs }) {
   const [zoom, Z] = useState(1),
     [cloak, C] = useState(false),
     [reveal, R] = useState(read(c.id + ":reveal") === r.document_id),
@@ -346,6 +390,13 @@ function Reading({ c, r, openSources, toggleTutor, tutor }) {
       <div className="reader-title">
         <button onClick={openSources}>Materials</button>
         <h2 title={r.source_name}>{sourceTitle(r.source_name)}</h2>
+        <button
+          aria-label={isFs ? "Exit fullscreen" : "Enter fullscreen"}
+          title={isFs ? "Exit fullscreen" : "Fullscreen"}
+          onClick={toggleFs}
+        >
+          {isFs ? <Minimize2 /> : <Maximize2 />}
+        </button>
         <button aria-expanded={tutor} onClick={toggleTutor}>
           {tutor ? "Hide tutor" : "Ask tutor"}
         </button>
@@ -574,6 +625,9 @@ function Teacher({ c }) {
     [word, W] = useState(0),
     [notes, N] = useSaved(c.id + ":teacherNotes", "");
   const [fallback, fall] = useState(false);
+  const [tutorOpen, setTutorOpen] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [isFs, toggleFs] = useFullscreen(stageRef);
   const audio = useRef<HTMLAudioElement>(null);
   const accept = (l) => {
     I(l.session_id);
@@ -1006,15 +1060,45 @@ function Teacher({ c }) {
       <Loading line="Spinning the Time-Turner back to where you stopped…" />
     );
   const index = modes.indexOf(lesson.environment);
+  const tutorRef = r || lesson.current_source || c.ref;
   return (
-    <div className={"teacher mode-" + index}>
-      <section className="wood stack">
-        <div className="spread">
-          <h2>
-            {lesson.outline[lesson.current_topic]?.title || "Guided lesson"}
-          </h2>
-          <button onClick={() => c.F(!c.focus)}>Focus</button>
-        </div>
+    <div ref={stageRef} className={"fs-stage" + (isFs ? " is-fs" : "")}>
+      {(isFs || c.focus) && tutorRef && (
+        <SidebarToggle
+          open={tutorOpen}
+          onClick={() => setTutorOpen((v) => !v)}
+        />
+      )}
+      <div
+        className={
+          "teacher mode-" + index + (tutorOpen && tutorRef ? " with-tutor" : "")
+        }
+      >
+        <section className="wood stack">
+          <div className="spread">
+            <h2>
+              {lesson.outline[lesson.current_topic]?.title || "Guided lesson"}
+            </h2>
+            <div className="row">
+              {tutorRef && (
+                <button
+                  aria-expanded={tutorOpen}
+                  onClick={() => setTutorOpen((v) => !v)}
+                >
+                  {tutorOpen ? <PanelRightClose /> : <PanelRightOpen />}
+                  {tutorOpen ? "Hide tutor" : "AI Tutor"}
+                </button>
+              )}
+              <button onClick={() => c.F(!c.focus)}>Focus</button>
+              <button
+                aria-label={isFs ? "Exit fullscreen" : "Enter fullscreen"}
+                title={isFs ? "Exit fullscreen" : "Fullscreen"}
+                onClick={toggleFs}
+              >
+                {isFs ? <Minimize2 /> : <Maximize2 />}
+              </button>
+            </div>
+          </div>
         {index === 3 && <Sprint session={id} />}
         {r && <Page c={c} r={r} />}
         {(cc || voice === "silent" || fallback) && (
@@ -1263,12 +1347,18 @@ function Teacher({ c }) {
         </button>
         <button onClick={() => c.go("Practice Hall")}>Practice Hall</button>
       </aside>
+      {tutorOpen && tutorRef && (
+        <Tutor key={tutorRef.document_id} c={c} r={tutorRef} className="fs-tutor" />
+      )}
+      </div>
     </div>
   );
 }
 export default function Desk({ c, teacher }) {
   const [sources, D] = useState(false);
   const [tutor, showTutor] = useState(() => window.innerWidth >= 1050);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [isFs, toggleFs] = useFullscreen(stageRef);
   const route = sessionStorage.getItem("return");
   const back = route?.startsWith("{") ? JSON.parse(route) : null;
   function returnToMap(link: boolean) {
@@ -1298,7 +1388,11 @@ export default function Desk({ c, teacher }) {
     new Map(c.d.refs.map((r) => [r.document_id, r])).values(),
   ) as any[];
   return (
-    <div className={"reader-layout " + (tutor && c.ref ? "with-tutor" : "")}>
+    <div ref={stageRef} className={"fs-stage" + (isFs ? " is-fs" : "")}>
+      {(isFs || c.focus) && c.ref && (
+        <SidebarToggle open={tutor} onClick={() => showTutor(!tutor)} />
+      )}
+      <div className={"reader-layout " + (tutor && c.ref ? "with-tutor" : "")}>
       {sources && (
         <Modal title="Study materials" close={() => D(false)}>
           <div className="stack">
@@ -1409,8 +1503,12 @@ export default function Desk({ c, teacher }) {
             openSources={() => D(true)}
             tutor={tutor}
             toggleTutor={() => showTutor(!tutor)}
+            isFs={isFs}
+            toggleFs={toggleFs}
           />
-          {tutor && <Tutor key={c.ref.document_id} c={c} r={c.ref} />}
+          {tutor && (
+            <Tutor key={c.ref.document_id} c={c} r={c.ref} className="fs-tutor" />
+          )}
         </>
       ) : (
         <section className="paper">
@@ -1424,6 +1522,7 @@ export default function Desk({ c, teacher }) {
           </div>
         </section>
       )}
+      </div>
     </div>
   );
 }

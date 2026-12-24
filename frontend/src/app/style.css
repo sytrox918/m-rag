@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 @theme {
   --font-sans: "Inter Variable", sans-serif;
   --font-serif: "Newsreader Variable", Georgia, serif;
@@ -934,11 +934,11 @@ audio {
 .focus .desk > aside,
 .fullscreen header,
 .fullscreen footer,
-.fullscreen .teacher > aside {
+.fullscreen .teacher > aside:not(.fs-tutor) {
   display: none;
 }
 .focus .desk,
-.fullscreen .teacher {
+.fullscreen .teacher:not(.with-tutor) {
   grid-template-columns: 1fr;
 }
 .focus .hero {
