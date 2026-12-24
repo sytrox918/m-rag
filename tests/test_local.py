@@ -293,3 +293,30 @@ class LocalTests(unittest.TestCase):
         result_event = next(e["result"] for e in events if "result" in e)
         self.assertEqual(result_event["answer"], "Hello world")
         self.assertNotIn("evidence_docs", result_event)
+
+    def test_partial_beyond_sources_preserves_both_verified_and_beyond_in_answer(self):
+        import json
+        from fastapi.testclient import TestClient
+        from api.main import app
+        from rag.schemas import FreeformAnswer
+        doc = Document(page_content="Reflexion uses verbal feedback.", metadata={
+            "evidence_id": "evidence_1", "source_type": "pdf", "page": 1})
+        draft = Answer(claims=[dict(text="Reflexion uses verbal feedback.", evidence_ids=["evidence_1"])])
+        verdict = Verification(coverage="PARTIAL", supported=[1])
+        extra = FreeformAnswer(text="The Actor tries an action and the Evaluator scores it.")
+
+        with patch("rag.chain.HybridRetriever.invoke", return_value=[doc]), patch.object(
+            ollama, "generate", side_effect=[draft, verdict, extra, draft, verdict, extra]
+        ), TestClient(app) as client:
+            sync_res = client.post("/api/ask", json={"question": "How does Reflexion work?", "beyond_sources": True}).json()
+            stream_text = client.post("/api/ask/stream", json={"question": "How does Reflexion work?", "beyond_sources": True}).text
+        stream_res = next(
+            json.loads(line.removeprefix("data: "))["result"]
+            for line in stream_text.splitlines()
+            if line.startswith("data: ") and '"result"' in line
+        )
+        for payload in (sync_res, stream_res):
+            self.assertEqual(payload["grounding"], "PARTIAL")
+            self.assertIn("Reflexion uses verbal feedback.", payload["answer"])
+            self.assertIn("The Actor tries an action", payload["answer"])
+            self.assertEqual(set(sync_res), set(stream_res))

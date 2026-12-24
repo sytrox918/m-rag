@@ -254,6 +254,23 @@ class GuidedStudyTests(unittest.TestCase):
         self.assertEqual(resumed["speech"], teaching["speech"])
         self.assertEqual(resumed["current_slide"], teaching["current_slide"])
 
+    def test_skip_question_advances_past_teacher_checkpoint(self):
+        vector_store.save_batches(iter(batch("skip_pdf", "optics.pdf", "pdf", f"Page {i} text.", [], page=i)
+                                       for i in range(1, 4)))
+        self.start(("skip_pdf",))
+        self.event("continue")
+        checkpoint = self.event("continue")
+        self.assertEqual(checkpoint["phase"], "checkpoint")
+        self.assertIn("skip_question", checkpoint["available_events"])
+        next_slide = self.event("skip_question")
+        self.assertEqual(next_slide["phase"], "explaining")
+        self.assertEqual(next_slide["current_slide"], 3)
+        end_checkpoint = self.event("continue")
+        self.assertEqual(end_checkpoint["phase"], "checkpoint")
+        final = self.event("skip_question")
+        self.assertEqual(final["phase"], "final_questions")
+        self.assertEqual(final["awaiting"], "question")
+
     def test_mixed_topics_adapt_to_live_mistakes(self):
         self.start(("book", "vid"))
         self.assertEqual(self.complete(wrong=True)["current_topic"], 1)

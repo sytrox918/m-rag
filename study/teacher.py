@@ -37,7 +37,7 @@ def actions(state):
     if phase == "explaining":
         events.append("raise_hand")
     if phase == "checkpoint":
-        events.append("answer")
+        events.extend(["answer", "skip_question"])
     if phase in ("listening", "final_questions"):
         events.append("question")
     if phase == "final_questions":
@@ -213,6 +213,15 @@ def dispatch(state, event):
         enter(state, event.topic_index, kind == "repeat")
     elif kind == "answer":
         respond(state, event.text)
+    elif kind == "skip_question":
+        state.pop("pending", None)
+        state.pop("adaptive_checkpoint", None)
+        samples, _ = lesson_steps(state)
+        if state["offset"] == len(samples):
+            show(state, "final_questions", "What else would you like to ask before we leave this topic?",
+                 samples[-1])
+        else:
+            explain(state)
     elif kind == "raise_hand":
         i = event.segment_index
         if i >= len(state["speech"]):

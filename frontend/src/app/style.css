@@ -664,7 +664,7 @@ progress::-webkit-progress-value {
 .spread {
   justify-content: space-between;
 }
-.row input,
+.row input:not([type="checkbox"]):not([type="radio"]),
 .row select {
   flex: 1;
   min-width: 75px;

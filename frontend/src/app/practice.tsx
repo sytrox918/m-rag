@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Activity, useEffect, useState, useRef } from "react";
 import {
   ArrowRight,
@@ -350,7 +350,7 @@ function Diagnostic({ c, a, end }) {
   );
 }
 
-function Question({ c, a, round, next, end }) {
+function Question({ c, a, round, next, skip, end }) {
   const [confidence, setConfidence] = useState("Unsure");
   const [tip, T] = useState("");
   const done = a.stage === "complete",
@@ -411,13 +411,22 @@ function Question({ c, a, round, next, end }) {
       {a.stage === "teaching" ? (
         <>
           <Rich>{a.explanation}</Rich>
-          <button
-            className="primary"
-            disabled={!!c.busy}
-            onClick={() => c.act({ op: "advance", action: "ask" })}
-          >
-            Start question
-          </button>
+          <div className="row">
+            <button
+              className="primary"
+              disabled={!!c.busy}
+              onClick={() => c.act({ op: "advance", action: "ask" })}
+            >
+              Start question
+            </button>
+            <button
+              className="plain quiz-skip"
+              disabled={!!c.busy}
+              onClick={skip}
+            >
+              Skip this question →
+            </button>
+          </div>
         </>
       ) : (
         <>
@@ -485,15 +494,13 @@ function Question({ c, a, round, next, end }) {
                   />
                 </>
               )}
-              {hasNext && (
-                <button
-                  className="plain quiz-skip"
-                  disabled={!!c.busy}
-                  onClick={next}
-                >
-                  Skip this question →
-                </button>
-              )}
+              <button
+                className="plain quiz-skip"
+                disabled={!!c.busy}
+                onClick={skip}
+              >
+                Skip this question →
+              </button>
               {mode === 5 && index === 2 && <Derivation a={a} c={c} />}
             </>
           )}
@@ -701,6 +708,34 @@ export default function Practice({ c }) {
               c={c}
               round={round}
               end={end}
+              skip={() => {
+                if (round && round.ids.length > 1) {
+                  return start({
+                    ...round,
+                    total: round.total || round.ids.length,
+                    ids: round.ids.slice(1),
+                  });
+                }
+                const pool = (round?.mode === 1 ? missed : refs).filter(
+                  (item) => item.unit_id !== a.ref.unit_id,
+                );
+                if (pool.length && (!round || round.total === 1)) {
+                  const pick = pool[Math.floor(Math.random() * pool.length)];
+                  return start({
+                    ...(round || {
+                      mode: 0,
+                      hits: 0,
+                      timed: false,
+                      chaos: false,
+                    }),
+                    started: Date.now(),
+                    ids: [pick.unit_id],
+                    total: 1,
+                    compare: pick.unit_id,
+                  });
+                }
+                return end();
+              }}
               next={() =>
                 start({
                   ...round,

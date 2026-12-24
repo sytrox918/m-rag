@@ -121,9 +121,14 @@ def _delete_document(doc: str):
         raise HTTPException(409, str(exc))
     unit_ids = set()
     if in_db:
-        doc_refs = material.sources([doc])
-        if doc_refs:
-            cache = lecture.files(doc_refs)
+        with SessionLocal() as db:
+            rows = list(db.execute(
+                select(ContentUnitModel.id)
+                .where(ContentUnitModel.document_id == doc)
+                .order_by(ContentUnitModel.page, ContentUnitModel.slide, ContentUnitModel.start_time, ContentUnitModel.id)
+            ))
+        if rows:
+            cache = lecture.files([dict(unit_id=row.id) for row in rows])
             cache.unlink(missing_ok=True)
             cache.with_suffix(".lock").unlink(missing_ok=True)
         assets_root = workspaces.assets_dir().resolve()
@@ -304,7 +309,16 @@ def _chat_history(raw):
 def _chat_passage(uid, question, history):
     if not uid:
         return ""
-    refs = material.sources(list(library_service.library()))
+    doc_id = None
+    try:
+        from storage.postgres import ContentUnitModel, SessionLocal
+        with SessionLocal() as db:
+            unit = db.get(ContentUnitModel, uid)
+            if unit:
+                doc_id = unit.document_id
+    except Exception:
+        doc_id = None
+    refs = material.sources([doc_id] if doc_id else list(library_service.library()))
     current = next((r for r in refs if r["unit_id"] == uid), None)
     if not current:
         return passage(uid)["text"]

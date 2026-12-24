@@ -19,7 +19,7 @@ class Event(Input):
 
 
 class Simple(Event):
-    type: Literal["continue", "summary", "finish_topic"]
+    type: Literal["continue", "summary", "finish_topic", "skip_question"]
 
 
 class Navigate(Event):

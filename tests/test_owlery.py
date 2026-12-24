@@ -268,3 +268,36 @@ class OwleryRoutes(unittest.TestCase):
             finally:
                 workspaces.active.reset(token)
                 workspace_engine(workspaces.root() / key).dispose()
+
+    def test_delete_and_chat_ignore_broken_zero_passage_documents(self):
+        from api import owlery
+        from storage.postgres import ContentUnitModel, DocumentModel, SessionLocal
+        from study import studio
+
+        with tempfile.TemporaryDirectory() as root, patch.object(settings, "DATA_DIR", root), \
+                patch.object(Jobs, "start", lambda self: initialize()):
+            key = workspaces.create("CS")
+            token = workspaces.active.set(key)
+            try:
+                initialize()
+                with SessionLocal() as db:
+                    db.add(DocumentModel(id="doc_empty", name="broken.pdf", source_type="pdf"))
+                    db.add(DocumentModel(id="doc_good", name="good.pdf", source_type="pdf"))
+                    db.flush()
+                    db.add(ContentUnitModel(
+                        id="u_good", document_id="doc_good", document_name="good.pdf", source_type="pdf",
+                        text="Reflexion loop", searchable_text="Reflexion loop", page=1,
+                    ))
+                    db.commit()
+                with patch.object(owlery.lecture, "lookup", return_value=None), \
+                     patch.object(owlery.ollama, "generate", return_value=studio.Response(text="Explained.")):
+                    res = owlery.run(dict(op="chat", uid="u_good", text="Explain this page"))
+                self.assertEqual(res["text"], "Explained.")
+                client = TestClient(app, headers={"X-Study-Session": key})
+                deleted = client.delete("/api/owlery/source/doc_empty")
+                self.assertEqual(deleted.status_code, 200)
+                with SessionLocal() as db:
+                    self.assertIsNone(db.get(DocumentModel, "doc_empty"))
+            finally:
+                workspaces.active.reset(token)
+                workspace_engine(workspaces.root() / key).dispose()

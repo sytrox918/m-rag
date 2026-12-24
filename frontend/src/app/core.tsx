@@ -222,10 +222,9 @@ export async function askStream(
     if (event.token) {
       txt += event.token;
       onToken?.(
-        txt
-          .replace(/\\n/g, "\n")
-          .replace(/\\"/g, '"')
-          .replace(/\\\\/g, "\\"),
+        txt.replace(/\\(["\\nrt])/g, (_, ch) =>
+          ch === "n" ? "\n" : ch === "r" ? "" : ch === "t" ? "\t" : ch,
+        ),
       );
     }
   });

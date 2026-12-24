@@ -35,7 +35,7 @@ def assemble_evidence(query, docs, *, inspect_broad=False):
             paths = [workspaces.assets_dir() / (aid + ext)
                      for aid in meta.get("asset_ids", []) for ext in (".jpg", ".png")
                      if (workspaces.assets_dir() / (aid + ext)).is_file()]
-            source = original(meta["document_id"]) if meta.get("source_type") == "pdf" and meta.get("page") else None
+            source = original(meta["document_id"]) if meta.get("source_type") == "pdf" and meta.get("page") and meta.get("document_id") else None
             views = inspection_views(source, meta["document_id"], meta["page"], query) if source else ()
             # Try an indexed figure first, or the original page before zooming in.
             candidates = chain(paths[:1] if meta.get("bbox") or not source else (), views)
@@ -128,7 +128,10 @@ class RAGChain:
             except InferenceError:
                 if not verified_answer:
                     raise
-        answer = verified_answer or beyond_answer or ABSTAIN
+        if verified_answer and beyond_answer:
+            answer = f"{verified_answer}\n\n{beyond_answer}"
+        else:
+            answer = verified_answer or beyond_answer or ABSTAIN
         if state == "PARTIAL" and not beyond_answer:
             answer += "\n\nThe sources only answer part of this question."
         finished = time.monotonic()

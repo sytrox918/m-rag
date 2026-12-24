@@ -699,6 +699,14 @@ function Teacher({ c }) {
       const kept = prev.filter((k) => valid.has(k));
       return kept.length ? kept : allDocs.map((d) => d.docId);
     });
+    if (
+      lesson?.document_ids?.some((docId: string) => !valid.has(docId))
+    ) {
+      stopPlayback();
+      L(undefined);
+      K(true);
+      I("");
+    }
   }, [c.d.refs.length]);
   const accept = (l) => {
     I(l.session_id);
@@ -1257,7 +1265,7 @@ function Teacher({ c }) {
         {r && <Page c={c} r={r} isFs={isFs} toggleFs={toggleFs} />}
         {(cc || voice === "silent" || fallback || lesson.phase === "listening") && (
           <div
-            key={position}
+            key={"caption:" + position}
             className={"paper stack " + (index === 0 ? "chalk" : "")}
           >
             <div>
@@ -1274,7 +1282,7 @@ function Teacher({ c }) {
             {lesson.phase === "listening" && (
               <>
                 <Entry
-                  key={position}
+                  key={"listen:" + position}
                   draftKey={position}
                   c={c}
                   label="Your question"
@@ -1436,13 +1444,26 @@ function Teacher({ c }) {
               Raise hand
             </button>
           )}
+          {(lesson.available_events.includes("skip_question") ||
+            lesson.phase === "checkpoint") && (
+            <button
+              disabled={!!c.busy}
+              onClick={() => {
+                stopPlayback();
+                window.speechSynthesis?.cancel();
+                send("skip_question");
+              }}
+            >
+              Skip question →
+            </button>
+          )}
           {lesson.available_events.includes("finish_topic") && (
             <button onClick={() => send("finish_topic")}>Finish topic</button>
           )}
         </div>
         {lesson.awaiting === "answer" && (
           <Entry
-            key={position}
+            key={"answer:" + position}
             draftKey={position}
             c={c}
             label="Your answer"
@@ -1451,7 +1472,7 @@ function Teacher({ c }) {
         )}
         {lesson.phase === "final_questions" && (
           <Entry
-            key={position}
+            key={"question:" + position}
             draftKey={position}
             c={c}
             label="Your question"
@@ -1613,7 +1634,7 @@ export default function Desk({ c, teacher }) {
               + Add source
             </button>
             {docs.map((r) => (
-              <div className="row" key={r.unit_id}>
+              <div className="row" key={"doc:" + r.unit_id}>
                 <button
                   style={{ flex: 1, textAlign: "left" }}
                   aria-pressed={c.ref?.document_id === r.document_id}
@@ -1677,7 +1698,7 @@ export default function Desk({ c, teacher }) {
               .filter((r) => read(c.id + ":bookmarks", []).includes(r.unit_id))
               .map((r) => (
                 <button
-                  key={r.unit_id}
+                  key={"bm:" + r.unit_id}
                   onClick={() => {
                     c.P(r.unit_id);
                     D(false);
