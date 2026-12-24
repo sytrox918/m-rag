@@ -36,11 +36,22 @@ import {
 function useFullscreen(ref: React.RefObject<HTMLDivElement | null>) {
   const [isFs, setIsFs] = useState(false);
   useEffect(() => {
-    const sync = () =>
-      setIsFs(Boolean(ref.current && document.fullscreenElement === ref.current));
+    const sync = () => {
+      const domFs = Boolean(
+        ref.current && document.fullscreenElement === ref.current,
+      );
+      const browserFs =
+        !document.fullscreenElement &&
+        window.matchMedia("(display-mode: fullscreen)").matches;
+      setIsFs(domFs || browserFs);
+    };
     sync();
     document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      window.removeEventListener("resize", sync);
+    };
   }, [ref]);
   const toggleFs = () => {
     if (document.fullscreenElement) {
@@ -73,7 +84,23 @@ function SidebarToggle({
   );
 }
 
-function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
+function Page({
+  c,
+  r,
+  zoom = 1,
+  cloak = false,
+  excerpt = 0,
+  isFs = false,
+  toggleFs,
+}: {
+  c: any;
+  r: any;
+  zoom?: number;
+  cloak?: boolean;
+  excerpt?: number;
+  isFs?: boolean;
+  toggleFs?: () => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const stop = useRef<number | null>(null);
   useEffect(() => {
@@ -207,26 +234,46 @@ function Page({ c, r, zoom = 1, cloak = false, excerpt = 0 }) {
       </div>
     </div>
   ) : (
-    <video
-      ref={video}
-      key={r.unit_id}
-      src={url}
-      controls
-      preload="metadata"
-      onLoadedMetadata={(e) => jump(e.currentTarget)}
-      onTimeUpdate={(e) => {
-        const v = e.currentTarget;
-        if (stop.current !== null && v.currentTime >= stop.current) {
-          v.pause();
-          const end = stop.current;
-          stop.current = null;
-          v.currentTime = end;
-        }
-        write(c.id + ":timestamp", v.currentTime);
-        write(c.id + ":media", { uid: r.unit_id, at: v.currentTime });
-        window.dispatchEvent(new Event("owlery:media"));
-      }}
-    />
+    <div className="video-wrap">
+      {toggleFs && (
+        <button
+          type="button"
+          className="video-fs-btn"
+          aria-label={isFs ? "Exit fullscreen" : "Watch in fullscreen with AI Tutor"}
+          title={isFs ? "Exit fullscreen" : "Fullscreen with AI Tutor"}
+          onClick={toggleFs}
+        >
+          {isFs ? <Minimize2 /> : <Maximize2 />}
+        </button>
+      )}
+      <video
+        ref={video}
+        key={r.unit_id}
+        src={url}
+        controls
+        controlsList="nofullscreen"
+        preload="metadata"
+        onDoubleClick={(e) => {
+          if (toggleFs) {
+            e.preventDefault();
+            toggleFs();
+          }
+        }}
+        onLoadedMetadata={(e) => jump(e.currentTarget)}
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (stop.current !== null && v.currentTime >= stop.current) {
+            v.pause();
+            const end = stop.current;
+            stop.current = null;
+            v.currentTime = end;
+          }
+          write(c.id + ":timestamp", v.currentTime);
+          write(c.id + ":media", { uid: r.unit_id, at: v.currentTime });
+          window.dispatchEvent(new Event("owlery:media"));
+        }}
+      />
+    </div>
   );
 }
 function Tutor({ c, r, className = "" }) {
@@ -513,7 +560,15 @@ function Reading({ c, r, openSources, toggleTutor, tutor, isFs, toggleFs }) {
         </details>
       )}
       <div className={"annotated " + (tip ? "noted" : "")}>
-        <Page c={c} r={r} zoom={zoom} cloak={cloak} excerpt={excerpt} />
+        <Page
+          c={c}
+          r={r}
+          zoom={zoom}
+          cloak={cloak}
+          excerpt={excerpt}
+          isFs={isFs}
+          toggleFs={toggleFs}
+        />
         {tip && (
           <aside className="margin-ink">
             <b>Half-Blood Prince’s notes</b>
@@ -625,10 +680,26 @@ function Teacher({ c }) {
     [word, W] = useState(0),
     [notes, N] = useSaved(c.id + ":teacherNotes", "");
   const [fallback, fall] = useState(false);
+  const [simpleNote, setSimpleNote] = useState("");
   const [tutorOpen, setTutorOpen] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const [isFs, toggleFs] = useFullscreen(stageRef);
   const audio = useRef<HTMLAudioElement>(null);
+  const allDocs = Array.from(
+    new Map<string, string>(
+      c.d.refs.map((ref) => [ref.document_id, ref.source_name]),
+    ).entries(),
+  ).map(([docId, name]) => ({ docId, name }));
+  const [selectedDocs, setSelectedDocs] = useState<string[]>(() =>
+    allDocs.map((d) => d.docId),
+  );
+  useEffect(() => {
+    const valid = new Set(allDocs.map((d) => d.docId));
+    setSelectedDocs((prev) => {
+      const kept = prev.filter((k) => valid.has(k));
+      return kept.length ? kept : allDocs.map((d) => d.docId);
+    });
+  }, [c.d.refs.length]);
   const accept = (l) => {
     I(l.session_id);
     L(l);
@@ -857,6 +928,9 @@ function Teacher({ c }) {
     r = lesson?.speech_sources[seg];
   const position = c.id + ":audio:" + id + ":" + lesson?.revision + ":" + seg;
   useEffect(() => {
+    setSimpleNote("");
+  }, [position]);
+  useEffect(() => {
     const key = c.id + ":teaching";
     const source = r?.unit_id || lesson?.current_source?.unit_id;
     if (!picker && source) sessionStorage.setItem(key, source);
@@ -870,7 +944,8 @@ function Teacher({ c }) {
     } else if (lesson.available_events.includes("continue")) send("continue");
   }
   useEffect(() => {
-    if (!text || picker || voice === "silent") return;
+    if (!text || picker || voice === "silent" || lesson?.phase === "listening")
+      return;
     const parts = sentences(text);
     let turn = playback.current;
     if (
@@ -1030,28 +1105,64 @@ function Teacher({ c }) {
             </motion.button>
           ))}
         </div>
-        <div className="paper row class-actions">
-          <button onClick={() => create(false)}>Saved lessons</button>
-          {voices}
-          <button
-            className="primary"
-            disabled={!!c.busy}
-            onClick={() =>
-              c.act(
-                {
-                  op: "newLesson",
-                  docs: Array.from(
-                    new Set(c.d.refs.map((r) => r.document_id)),
-                  ).slice(0, 32),
-                  mode,
-                  preferences: c.profile,
-                },
-                accept,
-              )
-            }
-          >
-            Start {titles[modes.indexOf(mode)]}
-          </button>
+        <div className="paper stack class-actions">
+          {allDocs.length > 1 && (
+            <div className="stack">
+              <div className="spread">
+                <b>Study sources ({selectedDocs.length}/{allDocs.length})</b>
+                {selectedDocs.length !== allDocs.length && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDocs(allDocs.map((d) => d.docId))}
+                  >
+                    Select all
+                  </button>
+                )}
+              </div>
+              <div className="row">
+                {allDocs.map((d) => {
+                  const checked = selectedDocs.includes(d.docId);
+                  return (
+                    <label key={d.docId} className="row">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedDocs((prev) =>
+                            checked
+                              ? prev.filter((k) => k !== d.docId)
+                              : [...prev, d.docId],
+                          )
+                        }
+                      />
+                      {sourceTitle(d.name)}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="row">
+            <button onClick={() => create(false)}>Saved lessons</button>
+            {voices}
+            <button
+              className="primary"
+              disabled={!!c.busy || !selectedDocs.length}
+              onClick={() =>
+                c.act(
+                  {
+                    op: "newLesson",
+                    docs: selectedDocs.slice(0, 32),
+                    mode,
+                    preferences: c.profile,
+                  },
+                  accept,
+                )
+              }
+            >
+              Start {titles[modes.indexOf(mode)]}
+            </button>
+          </div>
         </div>
       </>
     );
@@ -1061,6 +1172,29 @@ function Teacher({ c }) {
     );
   const index = modes.indexOf(lesson.environment);
   const tutorRef = r || lesson.current_source || c.ref;
+  const currentSourceValue =
+    lesson.document_ids?.length === 1
+      ? lesson.document_ids[0]
+      : lesson.document_ids?.length === allDocs.length
+        ? "__all__"
+        : "__custom__";
+  const switchSource = (value: string) => {
+    const nextDocs =
+      value === "__all__" ? allDocs.map((d) => d.docId).slice(0, 32) : [value];
+    if (!nextDocs.length) return;
+    stopPlayback();
+    window.speechSynthesis?.cancel();
+    c.act(
+      {
+        op: "newLesson",
+        docs: nextDocs,
+        mode: lesson.environment,
+        preferences: c.profile,
+      },
+      accept,
+      "Switching study source...",
+    );
+  };
   return (
     <div ref={stageRef} className={"fs-stage" + (isFs ? " is-fs" : "")}>
       {(isFs || c.focus) && tutorRef && (
@@ -1080,6 +1214,26 @@ function Teacher({ c }) {
               {lesson.outline[lesson.current_topic]?.title || "Guided lesson"}
             </h2>
             <div className="row">
+              {allDocs.length > 1 && (
+                <select
+                  aria-label="Study source"
+                  value={currentSourceValue}
+                  disabled={!!c.busy}
+                  onChange={(e) => switchSource(e.target.value)}
+                >
+                  {currentSourceValue === "__custom__" && (
+                    <option value="__custom__" disabled>
+                      Selected sources ({lesson.document_ids.length})
+                    </option>
+                  )}
+                  <option value="__all__">All sources ({allDocs.length})</option>
+                  {allDocs.map((d) => (
+                    <option key={d.docId} value={d.docId}>
+                      {sourceTitle(d.name)}
+                    </option>
+                  ))}
+                </select>
+              )}
               {tutorRef && (
                 <button
                   aria-expanded={tutorOpen}
@@ -1100,21 +1254,41 @@ function Teacher({ c }) {
             </div>
           </div>
         {index === 3 && <Sprint session={id} />}
-        {r && <Page c={c} r={r} />}
-        {(cc || voice === "silent" || fallback) && (
+        {r && <Page c={c} r={r} isFs={isFs} toggleFs={toggleFs} />}
+        {(cc || voice === "silent" || fallback || lesson.phase === "listening") && (
           <div
             key={position}
-            className={"paper " + (index === 0 ? "chalk" : "")}
+            className={"paper stack " + (index === 0 ? "chalk" : "")}
           >
-            {text.split(" ").map((s, i) => (
-              <span
-                key={i}
-                style={{ animationDelay: Math.min(i * 0.07, 3) + "s" }}
-                className={i === word && speaking ? "lit" : ""}
-              >
-                {s}{" "}
-              </span>
-            ))}
+            <div>
+              {text.split(" ").map((s, i) => (
+                <span
+                  key={i}
+                  style={{ animationDelay: Math.min(i * 0.07, 3) + "s" }}
+                  className={i === word && speaking ? "lit" : ""}
+                >
+                  {s}{" "}
+                </span>
+              ))}
+            </div>
+            {lesson.phase === "listening" && (
+              <>
+                <Entry
+                  key={position}
+                  draftKey={position}
+                  c={c}
+                  label="Your question"
+                  submit={(v) => send("question", { text: v })}
+                />
+                {lesson.available_events.includes("continue") && (
+                  <div>
+                    <button disabled={!!c.busy} onClick={() => send("continue")}>
+                      Back to lesson
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
         {fallback && (
@@ -1245,15 +1419,16 @@ function Teacher({ c }) {
               </option>
             ))}
           </select>
-          {lesson.available_events.includes("continue") && (
-            <button className="gold" disabled={!!c.busy} onClick={next}>
-              Continue →
-            </button>
-          )}
+          {lesson.available_events.includes("continue") &&
+            lesson.phase !== "listening" && (
+              <button className="gold" disabled={!!c.busy} onClick={next}>
+                Continue →
+              </button>
+            )}
           {lesson.can_raise_hand && (
             <button
               onClick={() => {
-                audio.current?.pause();
+                stopPlayback();
                 window.speechSynthesis?.cancel();
                 send("raise_hand", { segment_index: seg });
               }}
@@ -1265,29 +1440,47 @@ function Teacher({ c }) {
             <button onClick={() => send("finish_topic")}>Finish topic</button>
           )}
         </div>
-        {["answer", "question"].includes(lesson.awaiting) && (
+        {lesson.awaiting === "answer" && (
           <Entry
             key={position}
             draftKey={position}
             c={c}
-            label={"Your " + lesson.awaiting}
-            submit={(v) => send(lesson.awaiting, { text: v })}
+            label="Your answer"
+            submit={(v) => send("answer", { text: v })}
           />
         )}
-        <button
-          onClick={() =>
-            lesson.phase === "checkpoint"
-              ? c.act(
-                  { op: "alternate", id, revision: lesson.revision },
-                  accept,
-                )
-              : c.act({ op: "simplify", uid: r?.unit_id, text }, (v) =>
-                  c.error(v.text),
-                )
-          }
-        >
-          Riddikulus · simpler example
-        </button>
+        {lesson.phase === "final_questions" && (
+          <Entry
+            key={position}
+            draftKey={position}
+            c={c}
+            label="Your question"
+            submit={(v) => send("question", { text: v })}
+          />
+        )}
+        {lesson.phase !== "listening" && (
+          <button
+            disabled={!!c.busy}
+            onClick={() =>
+              lesson.phase === "checkpoint"
+                ? c.act(
+                    { op: "alternate", id, revision: lesson.revision },
+                    accept,
+                  )
+                : c.act(
+                    { op: "simplify", uid: r?.unit_id, text },
+                    (v) => setSimpleNote(v.text),
+                  )
+            }
+          >
+            Riddikulus · simpler example
+          </button>
+        )}
+        {simpleNote && (
+          <div className="paper">
+            <Rich>{simpleNote}</Rich>
+          </div>
+        )}
         <textarea
           aria-label="Lesson notes"
           placeholder="Take notes…"
@@ -1318,7 +1511,9 @@ function Teacher({ c }) {
         <select
           aria-label="Classroom mode"
           value={lesson.environment}
-          onChange={(e) =>
+          onChange={(e) => {
+            stopPlayback();
+            window.speechSynthesis?.cancel();
             c.act(
               {
                 op: "mode",
@@ -1327,8 +1522,8 @@ function Teacher({ c }) {
                 mode: e.target.value,
               },
               accept,
-            )
-          }
+            );
+          }}
         >
           {titles.map((t, i) => (
             <option key={t} value={modes[i]}>

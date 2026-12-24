@@ -288,13 +288,40 @@ main:has(.cartography) .atlas-sheet {
   top: 50%;
   transform: translateY(-50%);
   z-index: 60;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   display: grid;
   place-items: center;
   border-radius: 999px;
-  box-shadow: 0 4px 16px #0000002e;
+  background: #225649;
+  color: #fff7dd;
+  border: 2px solid #bf8745;
+  box-shadow: 0 4px 16px #00000040;
+}
+.video-wrap {
+  position: relative;
+}
+.video-wrap video {
+  width: 100%;
+  display: block;
+}
+.fs-stage.is-fs .video-wrap video {
+  max-height: calc(100dvh - 150px);
+  background: #000;
+}
+.video-fs-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  padding: 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #192e2bcc;
+  color: #fff7dd;
+  border: 1px solid #bf8745;
 }
 @media (max-width: 1200px) {
   .mast.wood {

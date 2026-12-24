@@ -243,6 +243,17 @@ class GuidedStudyTests(unittest.TestCase):
             self.assertEqual(len(first["speech"]), 3 if mode == "cafe" else 2)
             self.assertFalse(first["summary_available"])
 
+    def test_continue_cancels_raise_hand_and_resumes_segment(self):
+        self.start(("book",))
+        teaching = self.event("continue")
+        listening = self.event("raise_hand", segment_index=0)
+        self.assertEqual(listening["phase"], "listening")
+        self.assertIn("continue", listening["available_events"])
+        resumed = self.event("continue")
+        self.assertEqual(resumed["phase"], "explaining")
+        self.assertEqual(resumed["speech"], teaching["speech"])
+        self.assertEqual(resumed["current_slide"], teaching["current_slide"])
+
     def test_mixed_topics_adapt_to_live_mistakes(self):
         self.start(("book", "vid"))
         self.assertEqual(self.complete(wrong=True)["current_topic"], 1)

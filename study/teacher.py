@@ -32,7 +32,7 @@ def actions(state):
     events = ["go_to_topic"]
     if state["started"]:
         events.append("repeat")
-    if phase in ("opening", "explaining", "feedback", "reply", "summary"):
+    if phase in ("opening", "explaining", "feedback", "reply", "summary", "listening"):
         events.append("continue")
     if phase == "explaining":
         events.append("raise_hand")
@@ -119,7 +119,7 @@ def enter(state, index, repeat=False):
 
 
 def advance(state):
-    if state["phase"] in ("summary", "reply"):
+    if state["phase"] in ("summary", "reply", "listening"):
         restore(state)
         return
     if state["phase"] == "opening":
