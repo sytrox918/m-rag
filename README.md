@@ -2,6 +2,8 @@
 
 Owlery is a local study app for students working from their own textbooks, slides and recorded lectures. Import a chapter and a lecture into the same workspace, ask how the lecturer explained a concept, then open the cited page or timestamp to check the answer. The wizarding academy interface connects that reading to lessons, practice and scheduled review.
 
+> **Frontend Demo Only:** A static UI preview is hosted at **https://sytrox918.github.io/m-rag/** with preloaded sample materials (`CS329Z · AI Agents`). It is **not** the full working app—live local AI inference (Ollama), file/video uploads, and speech synthesis require running Owlery locally (see setup below).
+
 ## Choose an entry point
 
 | Interface | Use it for | Windows launcher |

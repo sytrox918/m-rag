@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build": "next build --webpack",
+    "build:pages": "next build --webpack && node scripts/prefix-gh-pages.mjs",
     "dev": "next dev --webpack",
     "start": "next start"
   },

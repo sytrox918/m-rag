@@ -3,7 +3,9 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   Modal,
   api,
+  assetUrl,
   deleteSource,
+  isDemo,
   place,
   clip,
   sourceTitle,
@@ -113,7 +115,13 @@ function Page({
   const [areas, setAreas] = useState<any[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null),
     [message, set] = useState("");
-  const url = "/api/owlery/source/" + r.document_id + "?session=" + c.id;
+  const url = isDemo()
+    ? assetUrl(
+        r.document_id === "doc-memgpt"
+          ? "/demo-memgpt.pdf"
+          : "/demo-reflexion.pdf",
+      )
+    : "/api/owlery/source/" + r.document_id + "?session=" + c.id;
   useEffect(() => {
     if (!r.source_page) return;
     let disposed = false,
@@ -121,7 +129,7 @@ function Page({
     set("Opening page…");
     import("pdfjs-dist")
       .then(async (pdf) => {
-        pdf.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+        pdf.GlobalWorkerOptions.workerSrc = assetUrl("/pdf.worker.min.mjs");
         if (disposed) return;
         job = pdf.getDocument({
           url,
@@ -663,7 +671,7 @@ function Teacher({ c }) {
     [creating, create] = useState(false),
     [loading, load] = useState(""),
     [voice, setVoice] = useState(
-      c.profile.voice === "Silent" ? "silent" : "local",
+      isDemo() || c.profile.voice === "Silent" ? "silent" : "local",
     ),
     [mode, M] = useState(
       {
@@ -851,6 +859,7 @@ function Teacher({ c }) {
       const cacheKey = JSON.stringify([sentence, voice, rate]);
       let blob = audioCache.current.get(cacheKey);
       if (!blob) {
+        if (isDemo()) throw Error("Speech unavailable in static demo");
         const res = await fetch("/api/tutor-speech", {
           method: "POST",
           signal: turn.controller.signal,

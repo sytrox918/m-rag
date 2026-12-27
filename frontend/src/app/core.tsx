@@ -6,6 +6,16 @@ import katex from "rehype-katex";
 import highlight from "rehype-highlight";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Mic, X, Square } from "lucide-react";
+import {
+  assetUrl,
+  demoAct,
+  demoApi,
+  demoAskStream,
+  enableDemo,
+  isDemo,
+} from "./demo";
+
+export { assetUrl, isDemo };
 
 export const modes = [
   "lecture_hall",
@@ -124,18 +134,32 @@ export function Owl() {
   );
 }
 export async function api(id, path, body?: any, signal?: AbortSignal) {
+  if (isDemo()) return demoApi(path, body);
   const form = body instanceof FormData;
-  const res = await fetch("/api/" + path, {
-    signal,
-    cache: "no-store",
-    method: body ? "POST" : "GET",
-    headers: {
-      ...(id ? { "X-Study-Session": id } : {}),
-      ...(form ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body ? (form ? body : JSON.stringify(body)) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch("/api/" + path, {
+      signal,
+      cache: "no-store",
+      method: body ? "POST" : "GET",
+      headers: {
+        ...(id ? { "X-Study-Session": id } : {}),
+        ...(form ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body ? (form ? body : JSON.stringify(body)) : undefined,
+    });
+  } catch (err) {
+    if (path === "workspaces") {
+      enableDemo();
+      return demoApi(path, body);
+    }
+    throw err;
+  }
   if (!res.ok) {
+    if (path === "workspaces" && res.status === 404) {
+      enableDemo();
+      return demoApi(path, body);
+    }
     const e = await res.json().catch(() => ({}));
     throw Error(
       typeof e.detail === "string"
@@ -144,9 +168,17 @@ export async function api(id, path, body?: any, signal?: AbortSignal) {
     );
   }
   if (path === "owlery/act" || path === "ask/stream") return res;
+  const contentType = res.headers.get("content-type") || "";
+  if (path === "workspaces" && !contentType.includes("json")) {
+    enableDemo();
+    return demoApi(path, body);
+  }
   return res.json();
 }
 export async function deleteSource(c, docId: string, label?: string) {
+  if (isDemo()) {
+    throw Error("Sample materials cannot be deleted in static demo mode.");
+  }
   if (
     !confirm(
       `Delete "${sourceTitle(label || docId)}" from this study session? This removes its indexed passages and notes.`,
@@ -198,6 +230,7 @@ export async function stream(
   signal,
   narration?: (text: string) => void,
 ) {
+  if (isDemo()) return demoAct(body, show);
   const res = await api(id, "owlery/act", body, signal);
   let txt = "";
   return readSSE(res, (event) => {
@@ -215,6 +248,7 @@ export async function askStream(
   onToken?: (text: string) => void,
   signal?: AbortSignal,
 ) {
+  if (isDemo()) return demoAskStream(body, onStage, onToken);
   const res = await api(id, "ask/stream", body, signal);
   let txt = "";
   return readSSE(res, (event) => {

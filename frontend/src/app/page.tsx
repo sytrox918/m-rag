@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  isDemo,
   read,
   write,
   stream,
@@ -320,6 +321,10 @@ function Academy({ id, names }) {
     control.current = ctl;
     let last = "";
     async function watch() {
+      if (isDemo()) {
+        J([]);
+        return;
+      }
       try {
         const res = await fetch("/api/owlery/imports", {
           headers: { "X-Study-Session": id },
@@ -754,8 +759,12 @@ function Academy({ id, names }) {
               </button>
             ))}
             <small>
-              {health.data?.online ? "Local AI ready" : "Checking local AI"} ·{" "}
-              {new Set(d.refs.map((r) => r.document_id)).size} sources indexed
+              {isDemo()
+                ? "Static Demo Mode (sample CS329Z materials)"
+                : health.data?.online
+                  ? "Local AI ready"
+                  : "Checking local AI"}{" "}
+              · {new Set(d.refs.map((r) => r.document_id)).size} sources indexed
             </small>
           </div>
         </Modal>
