@@ -1,0 +1,20 @@
+1:"$Sreact.fragment"
+2:I[57121,[],""]
+3:I[74581,[],""]
+7:I[90484,[],"OutletBoundary"]
+8:"$Sreact.suspense"
+a:"ViewportBoundary"
+b:I[90484,[],"$a"]
+d:"MetadataBoundary"
+e:I[90484,[],"$d"]
+10:I[27123,[],"default",1]
+:HL["/m-rag/_next/static/css/2f5c654a4f00218d.css","style"]
+:HL["/m-rag/_next/static/css/d22708c43872f372.css","style"]
+5:X
+6:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"shell","children":["$","section",null,{"className":"paper stack test","children":[["$","div",null,{"className":"owl"}],["$","h1",null,{"children":"404 · A vanished passage"}],["$","p",null,{"children":"Even the Room of Requirement couldn't conjure this page."}],["$","a",null,{"href":"/","children":"Return to the Common Room"}]]}]}],null,["$","$L7",null,{"children":["$","$8",null,{"name":"Next.MetadataOutlet","children":"$@9"}]}]]}],"p":false,"v":null}}]]
+4:[["children",{"s":"_not-found","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$5"},"c":"$Q6"}]]
+0:{"P":null,"c":["","_not-found"],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/m-rag/_next/static/css/2f5c654a4f00218d.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/m-rag/_next/static/css/d22708c43872f372.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","children":["$","body",null,{"children":["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","main",null,{"className":"shell","children":["$","section",null,{"className":"paper stack test","children":[["$","div",null,{"className":"owl"}],["$","h1",null,{"children":"404 · A vanished passage"}],["$","p",null,{"children":"Even the Room of Requirement couldn't conjure this page."}],["$","a",null,{"href":"/","children":"Return to the Common Room"}]]}]}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}]]}],"p":false,"v":null},"c":"$Q4"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$Lb",null,{"children":"$Lc"}],["$","$Le",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$8",null,{"name":"Next.Metadata","children":"$Lf"}]}],null]}],null]}],"p":false,"v":null}},"m":"$undefined","G":["$10",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","p":"$undefined","d":"$undefined","b":"P8qQk9ByWSMtbPlXKMBPf"}
+5:C
+c:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]
+9:null
+f:[["$","title","0",{"children":"Owlery | Common Room"}],["$","meta","1",{"name":"description","content":"Your local study academy"}]]

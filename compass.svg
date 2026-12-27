@@ -1,0 +1,8 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="-80 -80 160 160">
+<g stroke="#8b5322" fill="none" opacity=".56">
+<circle r="53"/><circle r="50" stroke-width="4" stroke-dasharray="1 4.236"/><circle r="42"/>
+<path id="rose" d="M0-68L10-10 68 0 10 10 0 68-10 10-68 0-10-10Z"/>
+<use href="#rose" transform="rotate(45) scale(.71)"/>
+<path fill="#905225" d="M0 0V-68L10-10 0 0H68L10 10 0 0V68L-10 10 0 0H-68L-10-10Z"/>
+<circle r="7" fill="#efd5ac"/>
+</g></svg>

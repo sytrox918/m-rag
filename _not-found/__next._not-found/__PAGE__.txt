@@ -1,0 +1,25 @@
+1:"$Sreact.fragment"
+2:I[57121,[],""]
+3:I[74581,[],""]
+a:I[90484,[],"OutletBoundary"]
+b:"$Sreact.suspense"
+e:"ViewportBoundary"
+f:I[90484,[],"$e"]
+10:"MetadataBoundary"
+11:I[90484,[],"$10"]
+:HL["/m-rag/_next/static/css/2f5c654a4f00218d.css","style"]
+:HL["/m-rag/_next/static/css/d22708c43872f372.css","style"]
+5:X
+8:X
+8:C
+9:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"shell","children":["$","section",null,{"className":"paper stack test","children":[["$","div",null,{"className":"owl"}],["$","h1",null,{"children":"404 · A vanished passage"}],["$","p",null,{"children":"Even the Room of Requirement couldn't conjure this page."}],["$","a",null,{"href":"/","children":"Return to the Common Room"}]]}]}],null,["$","$La",null,{"children":["$","$b",null,{"name":"Next.MetadataOutlet","children":"$@c"}]}]]}],"p":"$@d","v":null,"s":"$5"}}]]
+6:[["children",{"s":"_not-found","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}]}]]}],"p":"$@7","v":"$8","s":"$5"},"c":"$Q9"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/m-rag/_next/static/css/2f5c654a4f00218d.css","precedence":"next"}],["$","link","1",{"rel":"stylesheet","href":"/m-rag/_next/static/css/d22708c43872f372.css","precedence":"next"}]],["$","html",null,{"lang":"en","children":["$","body",null,{"children":["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}],"notFound":[["$","main",null,{"className":"shell","children":["$","section",null,{"className":"paper stack test","children":[["$","div",null,{"className":"owl"}],["$","h1",null,{"children":"404 · A vanished passage"}],["$","p",null,{"children":"Even the Room of Requirement couldn't conjure this page."}],["$","a",null,{"href":"/","children":"Return to the Common Room"}]]}]}],[]]}]}]}]]}],"p":"$@4","v":null,"s":"$5"},"c":"$Q6"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$Lf",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L11",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$b",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Owlery | Common Room"}],["$","meta","1",{"name":"description","content":"Your local study academy"}]]}]}],null]}],null]}],"p":"$@12","v":null,"s":"$5"}},"u":"$@13","b":"P8qQk9ByWSMtbPlXKMBPf"}
+c:null
+5:300
+13:true
+5:C
+7:"$undefined"
+4:"$undefined"
+12:"$undefined"
+d:"$undefined"
